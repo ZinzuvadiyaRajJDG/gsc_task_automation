@@ -1,0 +1,148 @@
+{
+  "capturedAt": "2026-12-04T10:29:15.727Z",
+  "base": "http://localhost:8001",
+  "note": "Local dev app with the labelled FIXTURE client; Search Console and Gemini are not connected.",
+  "shots": [
+    {
+      "file": "docs/screenshots/01-login-1440.png",
+      "path": "/login",
+      "width": 1440,
+      "pageHeight": 900,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/02-dashboard-1440.png",
+      "path": "/dashboard",
+      "width": 1440,
+      "pageHeight": 2306,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/03-clients-1440.png",
+      "path": "/clients",
+      "width": 1440,
+      "pageHeight": 900,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/04-gsc-performance-1440.png",
+      "path": "/gsc?client=2",
+      "width": 1440,
+      "pageHeight": 900,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/05-seo-opportunities-1440.png",
+      "path": "/opportunities",
+      "width": 1440,
+      "pageHeight": 2212,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/06-tasks-1440.png",
+      "path": "/tasks",
+      "width": 1440,
+      "pageHeight": 900,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/07-task-details-1440.png",
+      "path": "/tasks/3",
+      "width": 1440,
+      "pageHeight": 1698,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/08-analysis-history-1440.png",
+      "path": "/analysis",
+      "width": 1440,
+      "pageHeight": 995,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/09-reports-1440.png",
+      "path": "/reports",
+      "width": 1440,
+      "pageHeight": 963,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/10-settings-general-1440.png",
+      "path": "/settings/general",
+      "width": 1440,
+      "pageHeight": 900,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/11-automation-settings-1440.png",
+      "path": "/settings/automation",
+      "width": 1440,
+      "pageHeight": 1480,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/12-activity-logs-1440.png",
+      "path": "/activity-logs",
+      "width": 1440,
+      "pageHeight": 2361,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/02-dashboard-375.png",
+      "path": "/dashboard",
+      "width": 375,
+      "pageHeight": 5612,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/02-dashboard-768.png",
+      "path": "/dashboard",
+      "width": 768,
+      "pageHeight": 3472,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/11-automation-settings-375.png",
+      "path": "/settings/automation",
+      "width": 375,
+      "pageHeight": 3393,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/11-automation-settings-768.png",
+      "path": "/settings/automation",
+      "width": 768,
+      "pageHeight": 2171,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/12-activity-logs-375.png",
+      "path": "/activity-logs",
+      "width": 375,
+      "pageHeight": 4633,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/12-activity-logs-768.png",
+      "path": "/activity-logs",
+      "width": 768,
+      "pageHeight": 4392,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/06-tasks-375.png",
+      "path": "/tasks",
+      "width": 375,
+      "pageHeight": 1194,
+      "horizontalOverflow": false
+    },
+    {
+      "file": "docs/screenshots/06-tasks-768.png",
+      "path": "/tasks",
+      "width": 768,
+      "pageHeight": 912,
+      "horizontalOverflow": false
+    }
+  ],
+  "consoleErrors": []
+}

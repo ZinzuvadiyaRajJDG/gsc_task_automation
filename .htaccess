@@ -1,0 +1,20 @@
+# Safety net for cPanel/Apache. PREFERRED setup: point the (sub)domain's document root at the "public" folder
+# and keep the application outside public_html (see docs/DEPLOYMENT_GUIDE.md). If the document root is ever
+# set to the project folder by mistake, this file keeps secrets and source private and serves only /public.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Never serve dot-files (.env, .git, ...), logs, backups, keys, lock files or config.
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+    RewriteRule \.(env|log|sql|bak|backup|old|orig|swp|dist|key|pem|json|lock|md|yml|yaml|xml|ini|sh|ps1|neon|phar)$ - [F,L,NC]
+    RewriteRule ^(app|bootstrap|config|database|docs|resources|routes|scripts|storage|tests|vendor|node_modules|\.local-db)(/|$) - [F,L]
+
+    # Everything else is served from /public.
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>
