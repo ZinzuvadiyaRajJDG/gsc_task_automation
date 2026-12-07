@@ -7,6 +7,8 @@
  */
 return [
     'categories' => [
+        'ranking_opportunity' => 'Keyword close to page 1',
+        'page_decline' => 'Page losing visibility',
         'click_decline' => 'Meaningful click decline',
         'low_ctr' => 'High impressions, low CTR',
         'growing_impressions' => 'Growing impressions',
@@ -14,6 +16,13 @@ return [
 
     // type: int|float|array. min/max are inclusive validation bounds.
     'rules' => [
+        'enabled_categories' => ['type' => 'array', 'default' => ['ranking_opportunity', 'page_decline'], 'label' => 'Enabled categories', 'help' => 'Only enabled categories are detected. Keyword ranking and page decline are on by default; the CTR, click-decline and growth categories are optional.'],
+        'rank_position_min' => ['type' => 'float', 'default' => 11, 'min' => 1, 'max' => 100, 'label' => 'Keyword ranking - best position', 'help' => 'Keywords whose current average position is in this range are ranking opportunities (11 = top of page 2).'],
+        'rank_position_max' => ['type' => 'float', 'default' => 30, 'min' => 1, 'max' => 100, 'label' => 'Keyword ranking - worst position', 'help' => 'Upper end of the ranking-opportunity range. Keywords ranked worse than this are ignored.'],
+        'rank_min_impressions' => ['type' => 'int', 'default' => 30, 'min' => 1, 'max' => 100000000, 'label' => 'Keyword ranking - minimum impressions', 'help' => 'Current-period impressions a keyword needs, so only keywords with real search demand become tasks.'],
+        'page_decline_min_prev_impressions' => ['type' => 'int', 'default' => 100, 'min' => 1, 'max' => 100000000, 'label' => 'Page decline - minimum previous impressions', 'help' => 'A page must have had at least this many impressions in the previous period (it was regularly visible). Only two periods are compared, so this is not a long-term trend.'],
+        'page_decline_pct' => ['type' => 'float', 'default' => 20, 'min' => 1, 'max' => 100, 'label' => 'Page decline - impression drop (%)', 'help' => 'Minimum percentage drop in page impressions. Clicks must also be lower than before.'],
+        'page_decline_min_position_drop' => ['type' => 'float', 'default' => 1, 'min' => 0.1, 'max' => 100, 'label' => 'Page decline - minimum position drop', 'help' => 'How many places the average position must have worsened (e.g. 6.0 to 7.0 is a drop of 1).'],
         'min_previous_clicks' => ['type' => 'int', 'default' => 5, 'min' => 1, 'max' => 1000000, 'label' => 'Minimum previous clicks', 'help' => 'A page/query needs at least this many clicks in the previous period before a decline is evaluated (avoids noise).'],
         'min_clicks_lost' => ['type' => 'int', 'default' => 2, 'min' => 1, 'max' => 1000000, 'label' => 'Minimum clicks lost', 'help' => 'Absolute clicks lost needed to flag a decline.'],
         'decline_pct' => ['type' => 'float', 'default' => 20, 'min' => 1, 'max' => 100, 'label' => 'Decline percentage (%)', 'help' => 'Minimum percentage drop in clicks.'],
@@ -24,7 +33,6 @@ return [
         'min_page_impressions' => ['type' => 'int', 'default' => 200, 'min' => 1, 'max' => 100000000, 'label' => 'Minimum page impressions', 'help' => 'Current-period impressions a page needs to be considered for growth.'],
         'impression_growth_pct' => ['type' => 'float', 'default' => 20, 'min' => 1, 'max' => 100000, 'label' => 'Impression growth (%)', 'help' => 'Minimum percentage growth in page impressions.'],
         'task_limit' => ['type' => 'int', 'default' => 3, 'min' => 1, 'max' => 3, 'label' => 'Task limit per client per cycle', 'help' => 'Maximum tasks generated per analysis cycle. Never more than 3.'],
-        'enabled_categories' => ['type' => 'array', 'default' => ['click_decline', 'low_ctr', 'growing_impressions'], 'label' => 'Enabled categories', 'help' => 'Only enabled categories are detected.'],
         'critical_urls' => ['type' => 'array', 'default' => [], 'label' => 'Business-critical URLs', 'help' => 'One full URL per line. Importance is only ever taken from this explicit list, never inferred from URL text.'],
     ],
 

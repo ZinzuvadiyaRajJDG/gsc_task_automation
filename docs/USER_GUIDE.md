@@ -44,7 +44,7 @@ Add a client with its name and website. Edit, deactivate or re-activate it, swit
 4. Finding **zero** opportunities is a valid outcome, not an error.
 
 ## SEO Opportunities
-A list of deterministic findings: *Meaningful click decline*, *High impressions, low CTR* and *Growing impressions*. Filter by client, category, priority, status or date, and search by page or query. Open a finding to see the evidence table (previous, current, change), the priority score with its arithmetic, any pages confirmed for a query, and the task (if any). Administrators and assigned team members can press **Generate task draft** for a finding that has none (it still respects the three-per-cycle limit and the duplicate checks). Numbers on this page come from Search Console data, never from AI; "n/a" means a percentage cannot be calculated (previous value zero or missing).
+A list of deterministic findings. By default the app looks for two kinds: **Keyword close to page 1** (a keyword ranking at positions 11-30 with real impressions; the task explains how to move it into the top 10) and **Page losing visibility** (a page that had steady impressions and now has fewer impressions, fewer clicks and a worse average position; the task is a diagnose-and-recover plan). *Meaningful click decline*, *High impressions, low CTR* and *Growing impressions* are still available: tick them under *Settings → SEO Rules → Enabled categories*. Filter by client, category, priority, status or date, and search by page or query. Open a finding to see the evidence table (previous, current, change), the priority score with its arithmetic, any pages confirmed for a query, and the task (if any). Administrators and assigned team members can press **Generate task draft** for a finding that has none (it still respects the three-per-cycle limit and the duplicate checks). Numbers on this page come from Search Console data, never from AI; "n/a" means a percentage cannot be calculated (previous value zero or missing).
 
 ## Tasks and review
 Each analysis drafts at most three tasks. A task is **Pending review** until a person acts:
@@ -53,13 +53,17 @@ Each analysis drafts at most three tasks. A task is **Pending review** until a p
 * Approved tasks can be **Started** and **Completed**. Administrators can **Reopen** a rejected or completed task if no equivalent open task exists.
 * **Assign** to a person with access to the client. **Copy details** and **Copy link** put a plain-text summary or the task address on your clipboard.
 * The AI drafts; it never approves. Every decision is recorded with who and when in *Review history* and *Activity*.
+* **Delete task** (administrators only, on the task page or the bin icon in the task list) removes a task permanently, with its review history and activity. The finding it came from goes back to *Detected*, so a new task can be generated for it.
 A repeated analysis does not create a duplicate of an open task; it adds a note to the existing task's activity.
 
 ## Reports
 *Reports* lists each analysis cycle with live counts (accepted, edited, rejected, pending), duplicates skipped and server time. Use **Time** on a row to enter *manual review*, *AI-assisted total* and *human review* minutes (leave blank if not measured). **Time saved = manual − AI-assisted**, and the percentage is saved ÷ manual; if either value is missing, or manual is 0, it shows "n/a". Compare any two cycles, or **Export CSV** (includes task links).
 
 ## Dashboard
-Beyond Day 1's client and data cards it now shows opportunity counts by category and priority (from each client's latest finished analysis), task counts by state, recent analyses and tasks, and quick actions: add client, run analysis, view opportunities, review pending tasks. The Automation card shows whether weekly runs are on, whether the host's cron is **Healthy** (a real tick was recorded recently), the next run and the last success.
+Beyond Day 1's client and data cards it now shows **Keywords close to page 1** (top five, with current and previous position and impressions) and **Pages losing visibility** (top five, with impressions, clicks and position before and after), opportunity counts by category and priority (from each client's latest finished analysis), task counts by state, recent analyses and tasks, and quick actions: add client, run analysis, view opportunities, review pending tasks. The Automation card shows whether weekly runs are on, whether the host's cron is **Healthy** (a real tick was recorded recently), the next run and the last success.
+
+## Clearing a client's data (administrators) - *Settings → Client Data*
+Choose a client to see how many tasks, opportunities, analyses and Search Console fetches are stored. **Clear data** deletes that client's tasks and SEO opportunities; with *Also delete analysis history and stored Search Console data* ticked (the default) it also deletes its analyses and fetched data, for a completely fresh search. Type the client name to confirm. The client, its Search Console connection, users, rule overrides and the audit logs are kept. It is refused while an analysis or fetch is running for that client. Afterwards press **Run analysis**.
 
 ## Weekly automation (administrators) - *Settings → Automation*
 The app can run the analysis for every automation-enabled client once a week, without anyone pressing a button. It needs **one cPanel cron job** calling `schedule:run` (the page shows the exact line with a copy button; ask your host for the PHP 8.3 path). No browser needs to be open.

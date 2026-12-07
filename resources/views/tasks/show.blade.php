@@ -110,6 +110,13 @@
                         <div class="d-flex gap-2"><select class="form-select" id="assigned_to" name="assigned_to"><option value="">Unassigned</option>@foreach($assignable as $u)<option value="{{ $u->id }}" @selected($t->assigned_to === $u->id)>{{ $u->name }}</option>@endforeach</select><x-button variant="light-soft">Save</x-button></div>
                     </form>
                 @endcan
+                @can('delete', $t)
+                    <hr>
+                    <form method="POST" action="{{ route('tasks.destroy', $t) }}" data-confirm="Delete task {{ $t->task_uid }} permanently? Its review history and activity are deleted too. The finding it came from goes back to Detected, so a new task can be generated later." data-confirm-title="Delete task" data-confirm-button="Delete task" data-confirm-variant="danger">@csrf @method('DELETE')
+                        <x-button variant="outline-danger" icon="trash-2" class="w-100">Delete task</x-button>
+                    </form>
+                    <p class="small text-secondary mt-1 mb-0">Administrators only. This cannot be undone.</p>
+                @endcan
                 @if($t->approved_at)<p class="small text-secondary mt-3 mb-0">Approved {{ Format::dateTime($t->approved_at) }}@if($t->approved_by) by {{ \App\Models\User::find($t->approved_by)?->name }}@endif.@if($t->started_at) Started {{ Format::dateTime($t->started_at) }}.@endif @if($t->completed_at) Completed {{ Format::dateTime($t->completed_at) }}.@endif</p>@endif
             </x-card>
 

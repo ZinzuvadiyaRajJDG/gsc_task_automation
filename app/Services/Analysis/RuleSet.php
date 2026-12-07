@@ -109,6 +109,11 @@ class RuleSet
         if ($pmin !== null && $pmax !== null && $pmin > $pmax) {
             $errors['position_max'] = 'The worst target position must not be better than the best target position.';
         }
+        $rmin = $clean['rank_position_min'] ?? $base['rank_position_min'] ?? null;
+        $rmax = $clean['rank_position_max'] ?? $base['rank_position_max'] ?? null;
+        if ($rmin !== null && $rmax !== null && $rmin > $rmax) {
+            $errors['rank_position_max'] = 'The worst keyword-ranking position must not be better than the best keyword-ranking position.';
+        }
 
         return [$clean, $errors];
     }
@@ -230,7 +235,7 @@ class RuleSet
         }
         foreach ($lines as $l) {
             if (! preg_match('#^https?://[^\s]+$#i', $l) || strlen($l) > 2000) {
-                $errors[$key] = "\"".mb_substr($l, 0, 60)."\" is not a valid http(s) URL.";
+                $errors[$key] = '"'.mb_substr($l, 0, 60).'" is not a valid http(s) URL.';
                 break;
             }
         }

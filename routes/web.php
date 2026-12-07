@@ -1,10 +1,11 @@
 <?php
 
-use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ActivityLogController;
-use App\Http\Controllers\AutomationController;
 use App\Http\Controllers\AnalysisController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\AutomationController;
 use App\Http\Controllers\ClientController;
+use App\Http\Controllers\ClientDataController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GscConnectionController;
 use App\Http\Controllers\GscPerformanceController;
@@ -68,6 +69,7 @@ Route::middleware(['auth', 'active', 'throttle:240,1'])->group(function () {
     Route::put('/tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
     Route::post('/tasks/{task}/transition', [TaskController::class, 'transition'])->name('tasks.transition');
     Route::patch('/tasks/{task}/assign', [TaskController::class, 'assign'])->name('tasks.assign');
+    Route::delete('/tasks/{task}', [TaskController::class, 'destroy'])->name('tasks.destroy');
 
     // Reports & pilot time tracking
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
@@ -95,6 +97,9 @@ Route::middleware(['auth', 'active', 'throttle:240,1'])->group(function () {
         Route::post('/settings/automation/run-now', [AutomationController::class, 'runNow'])->middleware('throttle:12,1')->name('settings.automation.run-now');
         Route::post('/settings/automation/test', [AutomationController::class, 'testScheduler'])->middleware('throttle:12,1')->name('settings.automation.test');
         Route::post('/settings/automation/cycles/{cycle}/retry', [AutomationController::class, 'retry'])->name('settings.automation.retry');
+
+        Route::get('/settings/client-data', [ClientDataController::class, 'show'])->name('settings.client-data');
+        Route::delete('/settings/client-data', [ClientDataController::class, 'destroy'])->name('settings.client-data.destroy');
 
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::get('/users/create', [UserController::class, 'create'])->name('users.create');

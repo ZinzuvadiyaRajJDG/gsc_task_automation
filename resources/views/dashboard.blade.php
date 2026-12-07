@@ -156,6 +156,24 @@
         </div>
         <div class="row g-3 mt-0">
             <div class="col-xl-6">
+                <x-card title="Keywords close to page 1" subtitle="Ranking just outside the top 10 · latest analysis per client" flush>
+                    @if($topRanking->isEmpty())<p class="small text-secondary p-3 mb-0">No keyword ranking opportunities in the latest analyses.</p>@else
+                        <div class="table-scroll"><table class="table app-table"><thead><tr><th>Keyword</th><th class="num">Position</th><th class="num">Impressions</th><th>Priority</th></tr></thead><tbody>@foreach($topRanking as $o)@php([$pt, $pl] = Format::priority($o->priority))
+                            <tr><td><a href="{{ route('opportunities.show', $o) }}">{{ \Illuminate\Support\Str::limit($o->entity, 60) }}</a><div class="cell-sub">{{ $o->client->name }}</div></td><td class="num">{{ Format::position($o->current_metrics['position'] ?? null) }}@if(($o->changes['position_change'] ?? null) !== null)<div class="cell-sub">was {{ Format::position($o->previous_metrics['position'] ?? null) }}</div>@endif</td><td class="num">{{ Format::num($o->current_metrics['impressions'] ?? null) }}</td><td><x-badge :tone="$pt">{{ $pl }}</x-badge></td></tr>@endforeach</tbody></table></div>
+                        <div class="p-2 px-3 small"><a href="{{ route('opportunities.index', ['type' => 'ranking_opportunity']) }}">All keyword opportunities</a></div>@endif
+                </x-card>
+            </div>
+            <div class="col-xl-6">
+                <x-card title="Pages losing visibility" subtitle="Impressions, clicks and position all down · latest analysis per client" flush>
+                    @if($topDeclines->isEmpty())<p class="small text-secondary p-3 mb-0">No declining pages in the latest analyses.</p>@else
+                        <div class="table-scroll"><table class="table app-table"><thead><tr><th>Page</th><th class="num">Impressions</th><th class="num">Clicks</th><th class="num">Position</th></tr></thead><tbody>@foreach($topDeclines as $o)
+                            <tr><td><a href="{{ route('opportunities.show', $o) }}">{{ \Illuminate\Support\Str::limit($o->entity, 60) }}</a><div class="cell-sub">{{ $o->client->name }}</div></td><td class="num">{{ Format::num($o->current_metrics['impressions'] ?? null) }}<div class="cell-sub">was {{ Format::num($o->previous_metrics['impressions'] ?? null) }}</div></td><td class="num">{{ Format::num($o->current_metrics['clicks'] ?? null) }}<div class="cell-sub">was {{ Format::num($o->previous_metrics['clicks'] ?? null) }}</div></td><td class="num">{{ Format::position($o->current_metrics['position'] ?? null) }}<div class="cell-sub">was {{ Format::position($o->previous_metrics['position'] ?? null) }}</div></td></tr>@endforeach</tbody></table></div>
+                        <div class="p-2 px-3 small"><a href="{{ route('opportunities.index', ['type' => 'page_decline']) }}">All declining pages</a></div>@endif
+                </x-card>
+            </div>
+        </div>
+        <div class="row g-3 mt-0">
+            <div class="col-xl-6">
                 <x-card title="Recent analyses" flush>
                     @if($recentRuns->isEmpty())<p class="small text-secondary p-3 mb-0">No analyses yet.</p>@else
                         <div class="table-scroll"><table class="table app-table"><tbody>@foreach($recentRuns as $r)@php([$st, $sl] = Format::analysisStatus($r->status, $r->stage))

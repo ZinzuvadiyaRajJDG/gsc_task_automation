@@ -19,6 +19,12 @@ These are **starting values, not universal SEO standards**. Administrators can c
 
 | Rule | Default | Meaning |
 | --- | --- | --- |
+| `enabled_categories` | keyword ranking + page decline | Which categories are detected. Click decline, low CTR and growing impressions are optional |
+| `rank_position_min` / `rank_position_max` | 11 / 30 | Keywords whose current average position is in this range are ranking opportunities |
+| `rank_min_impressions` | 30 | Current impressions a keyword needs to become a ranking opportunity |
+| `page_decline_min_prev_impressions` | 100 | Previous-period impressions a page needs (it was regularly visible) |
+| `page_decline_pct` | 20 | Minimum percentage drop in page impressions |
+| `page_decline_min_position_drop` | 1 | Minimum worsening of the page's average position, in places |
 | `min_previous_clicks` | 5 | A page/query needs at least this many clicks in the previous period before a decline is evaluated (avoids noise) |
 | `min_clicks_lost` | 2 | Absolute clicks that must be lost |
 | `decline_pct` | 20 | Minimum percentage decline |
@@ -28,10 +34,16 @@ These are **starting values, not universal SEO standards**. Administrators can c
 | `min_page_impressions` | 200 | Current impressions a page needs to be considered for growth |
 | `impression_growth_pct` | 20 | Minimum impression growth |
 | `task_limit` | 3 (max 3) | Maximum tasks drafted per client per cycle. The hard ceiling `analysis.hard_task_cap = 3` applies regardless of settings |
-| `enabled_categories` | all three | Which of the three categories are detected |
 | `critical_urls` | none | Business-critical URLs (the **only** source of page importance) |
 
 ### Categories
+
+On by default:
+
+* **Keyword close to page 1** (`ranking_opportunity`) — query: current average position between `rank_position_min` and `rank_position_max` (inclusive) and current impressions ≥ `rank_min_impressions`. The task asks for actions to move the keyword into the top 10. The previous position is shown when it exists.
+* **Page losing visibility** (`page_decline`) — page: previous impressions ≥ `page_decline_min_prev_impressions`, impressions down ≥ `page_decline_pct`, clicks lower than before, **and** average position worse by ≥ `page_decline_min_position_drop`. Only two periods are compared, so "regular impressions" means a meaningful previous-period volume, not a long-term trend. A page with no current row is a data gap, not a decline.
+
+Optional:
 
 1. **Meaningful click decline** — page or query: previous clicks ≥ `min_previous_clicks`, clicks lost ≥ `min_clicks_lost`, and decline ≥ `decline_pct`. A page/query that matched the previous-click threshold but has no current row is reported as a data gap ("not evaluated"), not as a decline to zero.
 2. **High impressions, low CTR** — query: current impressions ≥ `min_query_impressions`, CTR < `max_ctr_pct`, average position within the configured range. Low CTR alone does **not** prove a metadata problem and the text says so.
@@ -54,18 +66,18 @@ A query finding names a related page **only** when query×page rows were collect
 score = 100 × reliability × (0.35·impact + 0.25·magnitude + 0.15·position + 0.25·importance)
 ```
 
-| Component | click decline | low CTR | growing impressions |
-| --- | --- | --- | --- |
-| **impact** (0–1, log-scaled) | clicks lost, scale 100 | current impressions, scale 5000 | impressions gained, scale 5000 |
-| **magnitude** (0–1) | % decline ÷ 100 | shortfall below the CTR threshold | % growth ÷ 100 |
-| **position** (0–1) | how much the average position worsened (diagnostic only) | closer to the top of the target range = more actionable | same as low CTR |
-| **importance** (0 or 1) | 1 only if the URL (or confirmed related page) is on the administrator's critical list | same | same |
-| **reliability** | 1.0, or **0.8** if the source period is flagged incomplete | | |
+| Component | keyword to page 1 | page decline | click decline | low CTR | growing impressions |
+| --- | --- | --- | --- | --- | --- |
+| **impact** (0–1, log-scaled) | current impressions, scale 5000 | impressions lost, scale 5000 | clicks lost, scale 100 | current impressions, scale 5000 | impressions gained, scale 5000 |
+| **magnitude** (0–1) | closeness to page 1 within the ranking range (position 11 = 1.0) | % impression drop ÷ 100 | % decline ÷ 100 | shortfall below the CTR threshold | % growth ÷ 100 |
+| **position** (0–1) | momentum: improving 1.0, steady or unknown 0.5, worsening 0.3 | places lost: ≥ 5 → 1.0, ≥ 2 → 0.6, else 0.3 | how much the average position worsened (diagnostic only) | closer to the top of the target range = more actionable | same as low CTR |
+| **importance** (0 or 1) | 1 only if the URL (or confirmed related page) is on the administrator's critical list | same | same | same | same |
+| **reliability** | 1.0, or **0.8** if the source period is flagged incomplete | | | | |
 
 Thresholds: **High ≥ 50**, **Medium ≥ 30**, otherwise Low (`config/seo.php → priority`).
 
 Importance is **never inferred** from URL text (for example "/pricing/"); commercial value is not available from Search Console and is not scored.
 
-Ranking and task selection tie-break (fully repeatable): score ↓, impact value ↓, category order (click decline, low CTR, growth), entity A→Z. The top-ranked findings fill the task limit.
+Ranking and task selection tie-break (fully repeatable): score ↓, impact value ↓, category order (page decline, keyword to page 1, click decline, low CTR, growth), entity A→Z. The top-ranked findings fill the task limit.
 
 The score and its arithmetic are stored as `priority_score` and `priority_reason` and shown on the opportunity page.

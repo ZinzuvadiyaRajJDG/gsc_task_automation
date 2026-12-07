@@ -32,6 +32,30 @@ class OpportunityDetector
         $gaps = [];
         $limit = (int) config('seo.max_opportunities_per_type');
 
+        if (in_array('ranking_opportunity', $enabled, true)) {
+            [$rows, $truncated] = $this->rankingOpportunities($run, $rules, $limit);
+            foreach ($rows as $r) {
+                $found[] = $this->build($run, 'ranking_opportunity', 'query', $r, $rules, $incomplete);
+            }
+            if ($truncated) {
+                $gaps[] = ['type' => 'truncated', 'message' => "More keywords close to page 1 matched than the safety limit of {$limit}; the highest-impression ones were kept."];
+            }
+        }
+
+        if (in_array('page_decline', $enabled, true)) {
+            [$rows, $truncated, $missing] = $this->pageDecline($run, $rules, $limit);
+            foreach ($rows as $r) {
+                $found[] = $this->build($run, 'page_decline', 'page', $r, $rules, $incomplete);
+            }
+            if ($missing) {
+                $stats['not_evaluated']['page_decline.page'] = $missing;
+                $gaps[] = ['type' => 'not_evaluated', 'message' => "{$missing} page(s) met the previous-impression threshold but have no current-period row, so a decline could not be confirmed (no row is not treated as zero)."];
+            }
+            if ($truncated) {
+                $gaps[] = ['type' => 'truncated', 'message' => "More declining pages matched than the safety limit of {$limit}; the largest impression losses were kept."];
+            }
+        }
+
         if (in_array('click_decline', $enabled, true)) {
             foreach (['page' => 'pages', 'query' => 'queries'] as $entityType => $tab) {
                 [$rows, $truncated, $missing] = $this->clickDecline($run, $tab, $rules, $limit);
@@ -101,6 +125,57 @@ class OpportunityDetector
         return [$rows->take($limit)->all(), $rows->count() > $limit, $missing];
     }
 
+    /**
+     * Keywords ranking just outside the top 10 (by default positions 11-30) with real search demand.
+     *
+     * @return array{0:array,1:bool} rows, truncated
+     */
+    private function rankingOpportunities(GscFetchRun $run, array $rules, int $limit): array
+    {
+        $rows = $this->reader->entityQuery($run, 'queries', [])
+            ->whereRaw('cur_clicks IS NOT NULL AND cur_impressions >= ?', [$rules['rank_min_impressions']])
+            ->whereRaw('cur_position BETWEEN ? AND ?', [$rules['rank_position_min'], $rules['rank_position_max']])
+            ->reorder()->orderByRaw('cur_impressions desc')->orderBy('label')
+            ->limit($limit + 1)->get()
+            ->filter(function ($r) use ($rules) {
+                $position = $this->cmp($r)['current']['position'];
+
+                return $position !== null
+                    && $position >= $rules['rank_position_min'] - self::EPS
+                    && $position <= $rules['rank_position_max'] + self::EPS;
+            })->values();
+
+        return [$rows->take($limit)->all(), $rows->count() > $limit];
+    }
+
+    /**
+     * Pages that had steady impressions before and now show fewer impressions, fewer clicks AND a worse position.
+     *
+     * @return array{0:array,1:bool,2:int} rows, truncated, rows without a current period
+     */
+    private function pageDecline(GscFetchRun $run, array $rules, int $limit): array
+    {
+        $base = fn () => $this->reader->entityQuery($run, 'pages', [])->whereRaw('prev_impressions >= ?', [$rules['page_decline_min_prev_impressions']]);
+
+        $missing = (clone $base())->whereRaw('cur_impressions IS NULL')->count();
+
+        $rows = $base()->whereRaw('cur_impressions IS NOT NULL')
+            ->whereRaw('(prev_impressions - cur_impressions) * 100 >= ? * prev_impressions', [$rules['page_decline_pct']])
+            ->whereRaw('cur_clicks < prev_clicks')
+            ->whereRaw('(cur_position - prev_position) >= ?', [$rules['page_decline_min_position_drop']])
+            ->reorder()->orderByRaw('(prev_impressions - cur_impressions) desc')->orderBy('label')
+            ->limit($limit + 1)->get()
+            ->filter(function ($r) use ($rules) {
+                $c = $this->cmp($r)['changes'];
+
+                return ($c['impressions_pct'] ?? 0) <= -$rules['page_decline_pct'] + self::EPS
+                    && ($c['clicks_abs'] ?? 0) < 0
+                    && ($c['position_change'] ?? 0) >= $rules['page_decline_min_position_drop'] - self::EPS;
+            })->values();
+
+        return [$rows->take($limit)->all(), $rows->count() > $limit, $missing];
+    }
+
     private function lowCtr(GscFetchRun $run, array $rules, int $limit): array
     {
         $rows = $this->reader->entityQuery($run, 'queries', [])
@@ -149,6 +224,13 @@ class OpportunityDetector
         $prev = $cmp['previous'];
 
         $reason = match ($type) {
+            'ranking_opportunity' => sprintf('Keyword ranks at average position %s with %s impressions and %s clicks; it is not yet in the top 10 (page 1)%s. Rule: position %s-%s and at least %s impressions.',
+                $this->n($cur['position'], 1), $this->n($cur['impressions']), $this->n($cur['clicks']),
+                $c['position_change'] === null ? '' : sprintf('. Previous average position %s (%s)', $this->n($prev['position'], 1), $c['position_direction']),
+                $this->n($rules['rank_position_min']), $this->n($rules['rank_position_max']), $this->n($rules['rank_min_impressions'])),
+            'page_decline' => sprintf('Impressions fell from %s to %s (%s%%), clicks fell from %s to %s and average position worsened from %s to %s. Rule: at least %s previous impressions, %s%% impression drop, fewer clicks and a position drop of at least %s.',
+                $this->n($prev['impressions']), $this->n($cur['impressions']), $this->n($c['impressions_pct'], 1), $this->n($prev['clicks']), $this->n($cur['clicks']),
+                $this->n($prev['position'], 1), $this->n($cur['position'], 1), $this->n($rules['page_decline_min_prev_impressions']), $this->n($rules['page_decline_pct']), $this->n($rules['page_decline_min_position_drop'])),
             'click_decline' => sprintf('Clicks fell from %s to %s (%s clicks, %s%%). Rule: at least %s%% decline and %s clicks lost with at least %s previous clicks.',
                 $this->n($prev['clicks']), $this->n($cur['clicks']), $this->n($c['clicks_abs']), $this->n($c['clicks_pct'], 1), $this->n($rules['decline_pct']), $this->n($rules['min_clicks_lost']), $this->n($rules['min_previous_clicks'])),
             'low_ctr' => sprintf('%s impressions with CTR %s%% at average position %s. Rule: at least %s impressions, CTR below %s%%, position %s-%s. Low CTR alone does not establish a metadata problem.',
@@ -212,6 +294,8 @@ class OpportunityDetector
     private function thresholdKeys(string $type): array
     {
         return match ($type) {
+            'ranking_opportunity' => ['rank_position_min', 'rank_position_max', 'rank_min_impressions'],
+            'page_decline' => ['page_decline_min_prev_impressions', 'page_decline_pct', 'page_decline_min_position_drop'],
             'click_decline' => ['min_previous_clicks', 'min_clicks_lost', 'decline_pct'],
             'low_ctr' => ['min_query_impressions', 'max_ctr_pct', 'position_min', 'position_max'],
             default => ['min_page_impressions', 'impression_growth_pct'],

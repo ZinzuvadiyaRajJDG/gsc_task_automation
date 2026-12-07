@@ -33,6 +33,8 @@ class DashboardController extends Controller
         // Opportunities from each client's most recent finished analysis (the current picture, not a history sum).
         $latestRunIds = AnalysisRun::query()->accessibleBy($user)->whereIn('status', ['completed', 'partial'])->selectRaw('max(id) id')->groupBy('client_id')->pluck('id');
         $opp = SeoOpportunity::whereIn('analysis_run_id', $latestRunIds)->selectRaw('type, priority, count(*) c')->groupBy('type', 'priority')->get();
+        $topOf = fn (string $type) => SeoOpportunity::whereIn('analysis_run_id', $latestRunIds)->where('type', $type)
+            ->with('client:id,name')->orderByDesc('priority_score')->orderBy('id')->limit(5)->get();
         $open = fn ($q) => $q->where('review_status', '!=', 'rejected');
         $tasks = SeoTask::query()->accessibleBy($user);
         $taskStates = [
@@ -47,6 +49,8 @@ class DashboardController extends Controller
             'oppTypes' => collect(array_keys(config('seo.categories')))->mapWithKeys(fn ($t) => [$t => (int) $opp->where('type', $t)->sum('c')])->all(),
             'oppPriorities' => collect(['high', 'medium', 'low'])->mapWithKeys(fn ($p) => [$p => (int) $opp->where('priority', $p)->sum('c')])->all(),
             'taskStates' => $taskStates,
+            'topRanking' => $topOf('ranking_opportunity'),
+            'topDeclines' => $topOf('page_decline'),
             'recentRuns' => AnalysisRun::query()->accessibleBy($user)->with('client:id,name')->latest('id')->limit(5)->get(),
             'recentTasks' => SeoTask::query()->accessibleBy($user)->with('client:id,name')->latest('id')->limit(5)->get(),
             'clients' => $clients,

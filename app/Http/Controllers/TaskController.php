@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AnalysisRun;
 use App\Models\Client;
+use App\Models\SeoOpportunity;
 use App\Models\SeoTask;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use App\Services\Tasks\TaskWorkflow;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
@@ -61,7 +65,7 @@ class TaskController extends Controller
     {
         $this->authorize('view', $task);
         $task->load(['client', 'opportunity', 'assignee', 'reviews.reviewer:id,name', 'activity.user:id,name']);
-        $run = $task->analysis_run_id ? \App\Models\AnalysisRun::find($task->analysis_run_id) : null;
+        $run = $task->analysis_run_id ? AnalysisRun::find($task->analysis_run_id) : null;
 
         return view('tasks.show', [
             't' => $task, 'run' => $run, 'actions' => TaskWorkflow::available($task, $request->user()), 'editable' => TaskWorkflow::isEditable($task),
@@ -120,6 +124,30 @@ class TaskController extends Controller
         $this->workflow->assign($task, $assignee, $request->user());
 
         return redirect()->route('tasks.show', $task)->with('status', $assignee ? 'Assigned to '.$assignee->name.'.' : 'Assignment removed.');
+    }
+
+    /**
+     * Administrator-only: permanently delete a task (its reviews and activity cascade). The findings it came from are
+     * returned to "detected" so a fresh task can be generated for them later.
+     */
+    public function destroy(Request $request, SeoTask $task, ActivityLogger $log): RedirectResponse
+    {
+        $this->authorize('delete', $task);
+        $uid = $task->task_uid;
+
+        DB::transaction(function () use ($task, $uid) {
+            SeoOpportunity::where(fn ($q) => $q->whereKey($task->seo_opportunity_id)->orWhere('covered_by_task_id', $task->id))
+                ->whereIn('status', ['task_created', 'covered'])
+                ->update([
+                    'status' => 'detected', 'generation_status' => null, 'covered_by_task_id' => null,
+                    'skip_reason' => "Its task {$uid} was deleted by an administrator; a new task can be generated.",
+                ]);
+            $task->delete();
+        });
+
+        $log->log('task.deleted', 'success', "Task {$uid} deleted", ['task_uid' => $uid, 'type' => $task->type, 'title' => $task->title], $task->client_id, null, $request->user()->id);
+
+        return redirect()->route('tasks.index')->with('status', "Task {$uid} deleted.");
     }
 
     /** Filter by the combined state shown to people. */

@@ -4,15 +4,16 @@ namespace Tests\Feature;
 
 use App\Models\AnalysisRun;
 use App\Models\Client;
-use App\Models\SeoOpportunity;
 use App\Models\SeoRuleChange;
 use App\Models\SeoTask;
 use App\Models\TimeTracking;
 use App\Models\User;
 use App\Services\Analysis\RuleSet;
+use App\Services\Gsc\ComparisonPeriods;
 use App\Services\Reports\TimeSavings;
 use App\Services\Tasks\TaskFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -127,7 +128,7 @@ class Day2UiTest extends TestCase
         $this->assertSame(0, SeoTask::count());
 
         $this->readyGemini();
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(fn (Request $r) => Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode($this->content($o->id))]]], 'finishReason' => 'STOP']], 'usageMetadata' => []], 200));
         $this->post("/opportunities/{$o->id}/generate")->assertRedirect()->assertSessionHas('status');
         $t = SeoTask::first();
@@ -140,12 +141,13 @@ class Day2UiTest extends TestCase
 
     public function test_run_now_advances_real_stages_to_completion_and_blocks_duplicates(): void
     {
+        config(['seo.rules.enabled_categories.default' => ['click_decline']]); // the fixture below is a click decline
         $this->actingAs($this->admin());
         $c = $this->connectedClient();
         $this->snapshot($c, ['https://x.test/a' => [[10, 500, 5.0], [100, 500, 3.0]]], [], [], ['current' => [10, 500, 5.0], 'previous' => [100, 500, 3.0]]);
         $this->get('/analysis/create')->assertOk()->assertSee('Run analysis');
 
-        $p = \App\Services\Gsc\ComparisonPeriods::latestComplete()->toArray() + ['client_id' => $c->id, 'search_type' => 'web', 'use_stored' => '1'];
+        $p = ComparisonPeriods::latestComplete()->toArray() + ['client_id' => $c->id, 'search_type' => 'web', 'use_stored' => '1'];
         $res = $this->post('/analysis', $p);
         $run = AnalysisRun::first();
         $res->assertRedirect("/analysis/{$run->id}");
@@ -175,7 +177,7 @@ class Day2UiTest extends TestCase
     public function test_run_now_rejects_bad_dates_and_other_users_clients_and_shows_failures(): void
     {
         $c = $this->connectedClient();
-        $p = \App\Services\Gsc\ComparisonPeriods::latestComplete()->toArray() + ['client_id' => $c->id, 'search_type' => 'web'];
+        $p = ComparisonPeriods::latestComplete()->toArray() + ['client_id' => $c->id, 'search_type' => 'web'];
         $this->actingAs($this->member())->post('/analysis', $p)->assertForbidden();
 
         $this->actingAs($this->admin());

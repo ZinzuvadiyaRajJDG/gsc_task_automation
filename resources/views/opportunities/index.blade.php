@@ -9,9 +9,9 @@
     </x-page-header>
 
     <div class="row g-3">
-        <div class="col-6 col-xl-3"><div class="app-card kpi-card" style="--kpi-color:var(--app-primary)"><div class="kpi-label">All opportunities</div><div class="kpi-value">{{ Format::num($summary['total']) }}</div><div class="kpi-foot"><span>{{ $summary['priorities']['high'] }} high · {{ $summary['priorities']['medium'] }} medium · {{ $summary['priorities']['low'] }} low</span></div></div></div>
+        <div class="col-6 col-md-4 col-xl-2"><div class="app-card kpi-card" style="--kpi-color:var(--app-primary)"><div class="kpi-label">All opportunities</div><div class="kpi-value">{{ Format::num($summary['total']) }}</div><div class="kpi-foot"><span>{{ $summary['priorities']['high'] }} high · {{ $summary['priorities']['medium'] }} medium · {{ $summary['priorities']['low'] }} low</span></div></div></div>
         @foreach($categories as $key => $label)
-            <div class="col-6 col-xl-3"><div class="app-card kpi-card" style="--kpi-color:var(--app-{{ ['click_decline' => 'danger', 'low_ctr' => 'warning', 'growing_impressions' => 'success'][$key] ?? 'neutral' }})"><div class="kpi-label">{{ $label }}</div><div class="kpi-value">{{ Format::num($summary['types'][$key]) }}</div>
+            <div class="col-6 col-md-4 col-xl-2"><div class="app-card kpi-card" style="--kpi-color:var(--app-{{ ['ranking_opportunity' => 'success', 'page_decline' => 'danger', 'click_decline' => 'warning', 'low_ctr' => 'primary', 'growing_impressions' => 'muted'][$key] ?? 'muted' }})"><div class="kpi-label">{{ $label }}</div><div class="kpi-value">{{ Format::num($summary['types'][$key]) }}</div>
                 <div class="kpi-foot"><a href="{{ request()->fullUrlWithQuery(['type' => $key, 'page' => null]) }}">Filter</a></div></div></div>
         @endforeach
     </div>

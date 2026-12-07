@@ -3,17 +3,25 @@
 namespace Tests\Feature;
 
 use App\Exceptions\AnalysisBusyException;
+use App\Exceptions\GscException;
+use App\Models\AiRequestLog;
 use App\Models\AnalysisRun;
 use App\Models\Client;
+use App\Models\GscConnection;
+use App\Models\GscFetchRun;
 use App\Models\SeoOpportunity;
 use App\Models\SeoTask;
 use App\Models\TaskActivityLog;
 use App\Models\TimeTracking;
+use App\Models\User;
 use App\Services\Analysis\AnalysisPipeline;
 use App\Services\Analysis\RuleSet;
 use App\Services\Gsc\ComparisonPeriods;
+use App\Services\Tasks\TaskFactory;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -23,6 +31,13 @@ use Tests\TestCase;
 class AnalysisPipelineTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // These workflow tests use click-decline fixtures; category detection itself is covered in OpportunityDetectionTest.
+        config(['seo.rules.enabled_categories.default' => ['click_decline', 'low_ctr', 'growing_impressions']]);
+    }
 
     private function pipeline(): AnalysisPipeline
     {
@@ -42,7 +57,7 @@ class AnalysisPipelineTest extends TestCase
 
     private function geminiEchoes(): void
     {
-        Http::swap(new \Illuminate\Http\Client\Factory); // drop earlier stubs: the first matching stub would otherwise win
+        Http::swap(new Factory); // drop earlier stubs: the first matching stub would otherwise win
         Http::fake(function (Request $r) {
             $facts = json_decode($r->data()['contents'][0]['parts'][0]['text'], true);
 
@@ -58,7 +73,7 @@ class AnalysisPipelineTest extends TestCase
         });
     }
 
-    private function runAnalysis(Client $client, array $options = ['use_stored' => true], ?\App\Models\User $user = null): AnalysisRun
+    private function runAnalysis(Client $client, array $options = ['use_stored' => true], ?User $user = null): AnalysisRun
     {
         $run = $this->pipeline()->start($client, ComparisonPeriods::latestComplete(), 'web', $user, 'manual', $options);
 
@@ -118,7 +133,7 @@ class AnalysisPipelineTest extends TestCase
         $this->assertStringContainsString('limit of 3', $d->skip_reason);
         $this->assertSame(4, SeoOpportunity::count(), 'every detected finding stays available');
 
-        $this->assertSame(3, \App\Models\AiRequestLog::where('status', 'success')->count());
+        $this->assertSame(3, AiRequestLog::where('status', 'success')->count());
         $this->assertSame(3, TaskActivityLog::where('event', 'created')->count());
         $tt = TimeTracking::where('analysis_run_id', $run->id)->first();
         $this->assertSame(3, $tt->tasks_generated);
@@ -314,13 +329,13 @@ class AnalysisPipelineTest extends TestCase
         $this->readyGemini();
         $client = $this->connectedClient();
         $opp = $this->makeOpportunity($client);
-        $factory = app(\App\Services\Tasks\TaskFactory::class);
+        $factory = app(TaskFactory::class);
         $content = ['task_title' => 'T', 'finding' => 'F', 'opportunity_explanation' => 'E', 'proposed_actions' => ['A'], 'verification_method' => 'V', 'data_gap_notes' => ''];
         $a = $factory->createFromOpportunity($opp, $content);
         $this->assertTrue($a['created']);
         // Simulate the race: a second worker whose pre-check saw nothing tries to insert the same open task.
         $this->assertSame(1, SeoTask::where('open_key', $opp->dedupe_key)->count());
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
         SeoTask::create(['task_uid' => 'TSK-DUP', 'client_id' => $client->id, 'title' => 'x', 'type' => 'click_decline', 'priority' => 'high', 'canonical_key' => $opp->dedupe_key, 'open_key' => $opp->dedupe_key]);
     }
 
@@ -328,7 +343,7 @@ class AnalysisPipelineTest extends TestCase
     {
         $client = $this->connectedClient();
         $opp = $this->makeOpportunity($client);
-        $factory = app(\App\Services\Tasks\TaskFactory::class);
+        $factory = app(TaskFactory::class);
         $content = ['task_title' => 'T', 'finding' => 'F', 'opportunity_explanation' => 'E', 'proposed_actions' => ['A'], 'verification_method' => 'V', 'data_gap_notes' => ''];
         $first = $factory->createFromOpportunity($opp, $content);
         $second = $factory->createFromOpportunity($opp, $content);
@@ -409,7 +424,7 @@ class AnalysisPipelineTest extends TestCase
         $this->readyGemini();
         $this->geminiEchoes();
         $fake = $this->fakeGsc();
-        $fake->beforeQuery = fn () => throw new \App\Exceptions\GscException('Google rejected the credentials (401).', 'auth', 401);
+        $fake->beforeQuery = fn () => throw new GscException('Google rejected the credentials (401).', 'auth', 401);
         $client = $this->connectedClient();
         $run = $this->runAnalysis($client, []);
         $this->assertSame('failed', $run->status);
@@ -420,7 +435,7 @@ class AnalysisPipelineTest extends TestCase
         $this->assertSame(0, SeoOpportunity::count());
 
         $fake->beforeQuery = null;
-        \App\Models\GscConnection::where('client_id', $client->id)->update(['status' => 'connected']);
+        GscConnection::where('client_id', $client->id)->update(['status' => 'connected']);
         $retried = $this->pipeline()->runToCompletion($this->pipeline()->retry($run));
         $this->assertContains($retried->status, ['completed', 'partial'], (string) $retried->error_summary);
         $this->assertSame('completed', $retried->gsc_status);
@@ -436,7 +451,7 @@ class AnalysisPipelineTest extends TestCase
         $run = $this->runAnalysis($client, []);
         $this->assertContains($run->status, ['completed', 'partial']);
         $this->assertNotNull($run->gsc_fetch_run_id);
-        $this->assertSame($run->id, \App\Models\GscFetchRun::find($run->gsc_fetch_run_id)->analysis_run_id);
+        $this->assertSame($run->id, GscFetchRun::find($run->gsc_fetch_run_id)->analysis_run_id);
         $this->assertLessThanOrEqual(3, SeoTask::count());
         $this->assertSame($run->opportunities_count, SeoOpportunity::where('analysis_run_id', $run->id)->count());
     }

@@ -14,9 +14,12 @@ class OpportunityDetectionTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** The original three categories; most boundary tests below exercise these explicitly. */
+    private const LEGACY = ['enabled_categories' => ['click_decline', 'low_ctr', 'growing_impressions']];
+
     private function detect($run, array $override = [], $client = null)
     {
-        $rules = array_replace(app(RuleSet::class)->effective($client), $override);
+        $rules = array_replace(app(RuleSet::class)->effective($client), self::LEGACY, $override);
 
         return app(OpportunityDetector::class)->detect($run, $rules);
     }
@@ -73,6 +76,65 @@ class OpportunityDetectionTest extends TestCase
             'growing_impressions:https://x.test/grower',
             'low_ctr:low ctr query',
         ], $keys);
+    }
+
+    public function test_keyword_ranking_opportunities_and_page_declines_are_the_default_categories(): void
+    {
+        [, $run] = $this->fixture();
+        $res = app(OpportunityDetector::class)->detect($run, app(RuleSet::class)->effective());
+
+        $this->assertSame(['ranking_opportunity', 'page_decline'], RuleSet::defaults()['enabled_categories']);
+        $this->assertSame([], array_values(array_intersect(array_column($res['opportunities'], 'type'), ['click_decline', 'low_ctr', 'growing_impressions'])));
+    }
+
+    public function test_keywords_ranking_just_outside_the_top_10_are_ranking_opportunities(): void
+    {
+        $run = $this->snapshot($this->client(), [], [
+            'position twenty' => [[2, 300, 20.0], [1, 250, 24.0]],
+            'exact best boundary' => [[1, 30, 11.0], [1, 30, 11.0]],          // position 11 and 30 impressions: qualifies
+            'exact worst boundary' => [[0, 40, 30.0], [0, 40, 30.0]],         // position 30: qualifies
+            'already top ten' => [[20, 400, 9.5], [20, 400, 9.5]],
+            'too far' => [[0, 400, 30.5], [0, 400, 30.5]],
+            'too few impressions' => [[0, 29, 15.0], [0, 29, 15.0]],
+        ]);
+        $o = $this->byKey($this->detect($run, ['enabled_categories' => ['ranking_opportunity']])['opportunities']);
+        $keys = array_keys($o);
+        sort($keys);
+
+        $this->assertSame(['ranking_opportunity:exact best boundary', 'ranking_opportunity:exact worst boundary', 'ranking_opportunity:position twenty'], $keys);
+        $twenty = $o['ranking_opportunity:position twenty'];
+        $this->assertSame('query', $twenty['entity_type']);
+        $this->assertStringContainsString('average position 20.0', $twenty['detection_reason']);
+        $this->assertStringContainsString('top 10', $twenty['detection_reason']);
+        $this->assertSame(1.0, $twenty['components']['position'], 'improving from 24 to 20 scores full momentum');
+        $this->assertGreaterThan($o['ranking_opportunity:exact worst boundary']['priority_score'], $o['ranking_opportunity:exact best boundary']['priority_score'], 'closer to page 1 ranks higher');
+    }
+
+    public function test_pages_losing_impressions_clicks_and_position_are_page_declines(): void
+    {
+        $run = $this->snapshot($this->client(), [
+            'https://x.test/decliner' => [[20, 400, 9.0], [50, 800, 6.0]],
+            'https://x.test/boundary' => [[8, 80, 7.0], [10, 100, 6.0]],       // exactly -20% impressions, -1.0 position, fewer clicks
+            'https://x.test/position-steady' => [[20, 400, 6.5], [50, 800, 6.0]],
+            'https://x.test/clicks-steady' => [[50, 400, 9.0], [50, 800, 6.0]],
+            'https://x.test/small-before' => [[1, 40, 9.0], [5, 99, 6.0]],
+            'https://x.test/vanished' => [null, [10, 500, 4.0]],
+        ]);
+        $res = $this->detect($run, ['enabled_categories' => ['page_decline']]);
+        $o = $this->byKey($res['opportunities']);
+        $keys = array_keys($o);
+        sort($keys);
+
+        $this->assertSame(['page_decline:https://x.test/boundary', 'page_decline:https://x.test/decliner'], $keys);
+        $this->assertStringContainsString('Impressions fell from 800 to 400', $o['page_decline:https://x.test/decliner']['detection_reason']);
+        $this->assertStringContainsString('clicks fell from 50 to 20', $o['page_decline:https://x.test/decliner']['detection_reason']);
+        $this->assertSame(1, $res['stats']['not_evaluated']['page_decline.page'], 'a missing current row is a gap, not a decline');
+    }
+
+    public function test_keyword_ranking_range_must_be_in_order(): void
+    {
+        [, $errors] = app(RuleSet::class)->validate(['rank_position_min' => 25, 'rank_position_max' => 15]);
+        $this->assertArrayHasKey('rank_position_max', $errors);
     }
 
     public function test_boundaries_are_inclusive_for_decline_and_growth_and_exclusive_for_ctr(): void
@@ -230,7 +292,7 @@ class OpportunityDetectionTest extends TestCase
         foreach ([
             ['decline_pct' => '0'], ['decline_pct' => '101'], ['decline_pct' => 'abc'], ['decline_pct' => ''],
             ['min_clicks_lost' => '1.5'], ['min_clicks_lost' => '0'], ['task_limit' => '4'], ['task_limit' => '0'],
-            ['max_ctr_pct' => '0'], ['enabled_categories' => ['made_up']], ['critical_urls' => "not a url"], ['critical_urls' => "javascript:alert(1)"],
+            ['max_ctr_pct' => '0'], ['enabled_categories' => ['made_up']], ['critical_urls' => 'not a url'], ['critical_urls' => 'javascript:alert(1)'],
         ] as $bad) {
             [, $errors] = $rs->validate($bad);
             $this->assertNotEmpty($errors, 'should reject '.json_encode($bad));

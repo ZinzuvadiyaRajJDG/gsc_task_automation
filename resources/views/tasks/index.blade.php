@@ -27,7 +27,7 @@
             </x-empty-state>
         @else
             <div class="table-scroll"><table class="table app-table">
-                <thead><tr><x-sort-th col="task" label="Task" :sort="$sort" :dir="$dir" /><x-sort-th col="title" label="Title" :sort="$sort" :dir="$dir" /><th>Client</th><x-sort-th col="type" label="Category" :sort="$sort" :dir="$dir" /><x-sort-th col="priority" label="Priority" :sort="$sort" :dir="$dir" /><x-sort-th col="state" label="State" :sort="$sort" :dir="$dir" /><th>Assignee</th><x-sort-th col="generated" label="Drafted" :sort="$sort" :dir="$dir" /></tr></thead>
+                <thead><tr><x-sort-th col="task" label="Task" :sort="$sort" :dir="$dir" /><x-sort-th col="title" label="Title" :sort="$sort" :dir="$dir" /><th>Client</th><x-sort-th col="type" label="Category" :sort="$sort" :dir="$dir" /><x-sort-th col="priority" label="Priority" :sort="$sort" :dir="$dir" /><x-sort-th col="state" label="State" :sort="$sort" :dir="$dir" /><th>Assignee</th><x-sort-th col="generated" label="Drafted" :sort="$sort" :dir="$dir" />@if(auth()->user()->isAdmin())<th><span class="visually-hidden">Actions</span></th>@endif</tr></thead>
                 <tbody>
                 @foreach($rows as $t)
                     @php([$pt, $pl] = Format::priority($t->priority)) @php([$tt, $tl] = Format::taskState($t->review_status, $t->execution_status))
@@ -40,6 +40,10 @@
                         <td><x-badge :tone="$tt">{{ $tl }}</x-badge></td>
                         <td>{{ $t->assignee?->name ?? '—' }}</td>
                         <td class="text-nowrap">{{ Format::date($t->generated_at ?? $t->created_at) }}</td>
+                        @if(auth()->user()->isAdmin())
+                            <td class="text-end"><form method="POST" action="{{ route('tasks.destroy', $t) }}" class="d-inline" data-confirm="Delete task {{ $t->task_uid }} permanently? Its review history and activity are deleted too." data-confirm-title="Delete task" data-confirm-button="Delete task" data-confirm-variant="danger">@csrf @method('DELETE')
+                                <button class="btn btn-sm btn-light-soft text-danger" title="Delete task {{ $t->task_uid }}"><x-icon name="trash-2" label="Delete task {{ $t->task_uid }}" /></button></form></td>
+                        @endif
                     </tr>
                 @endforeach
                 </tbody>

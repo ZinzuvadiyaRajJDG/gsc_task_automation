@@ -29,8 +29,8 @@ if (-not $SkipAssets) {
 if (-not (Test-Path (Join-Path $root 'public\build\manifest.json'))) { throw 'public\build\manifest.json is missing: build the assets first' }
 
 Write-Host '2/5 Copying application files...'
-$excludeDirs = @('.git', '.claude', '.local-db', 'node_modules', 'tests', 'build', '.idea', '.vscode', '.phpunit.cache', 'docs', 'storage\logs', 'storage\framework\cache\data', 'storage\framework\sessions', 'storage\framework\views')
-$excludeFiles = @('.env', '.env.backup', '.env.production', 'phpunit.xml', 'package.json', 'package-lock.json', 'vite.config.js', '.phpunit.result.cache', 'auth.json', 'capture-screenshots.mjs', 'start-local-db.ps1', 'build-release.ps1', 'DevFixtureSeeder.php', 'LocalDevSeeder.php', 'CLAUDE.md', 'AGENTS.md', 'README.md', '*.log', 'hot')
+$excludeDirs = @('.git', '.claude', '.agents', '.ai', '.local-db', 'node_modules', 'tests', 'build', '.idea', '.vscode', '.phpunit.cache', 'docs', 'storage\logs', 'storage\framework\cache\data', 'storage\framework\sessions', 'storage\framework\views')
+$excludeFiles = @('.env', '.env.backup', '.env.production', 'phpunit.xml', 'package.json', 'package-lock.json', 'vite.config.js', '.phpunit.result.cache', 'auth.json', 'capture-screenshots.mjs', 'start-local-db.ps1', 'build-release.ps1', 'DevFixtureSeeder.php', 'LocalDevSeeder.php', 'CLAUDE.md', 'AGENTS.md', 'README.md', '.mcp.json', 'boost.json', '*.log', 'hot')
 $xd = $excludeDirs | ForEach-Object { '/XD'; (Join-Path $root $_) }
 $xf = $excludeFiles | ForEach-Object { '/XF'; $_ }
 # vendor is copied from the local install (which matches composer.lock) and pruned to production packages in step 3.

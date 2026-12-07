@@ -32,4 +32,10 @@ class SeoTaskPolicy
     {
         return $user->isAdmin();
     }
+
+    /** Deleting a task is administrator-only. */
+    public function delete(User $user, SeoTask $task): bool
+    {
+        return $user->isAdmin();
+    }
 }

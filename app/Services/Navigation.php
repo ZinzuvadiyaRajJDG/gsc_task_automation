@@ -11,7 +11,7 @@ class Navigation
     public function build(User $user, ?string $active): array
     {
         $is = fn (string $key) => $active === $key;
-        $settingsKeys = ['settings.general', 'settings.gsc', 'settings.gemini', 'settings.rules', 'settings.automation', 'settings.users'];
+        $settingsKeys = ['settings.general', 'settings.gsc', 'settings.gemini', 'settings.rules', 'settings.automation', 'settings.client-data', 'settings.users'];
 
         $settings = [
             ['label' => 'General', 'url' => route('settings.general'), 'active' => $is('settings.general')],
@@ -19,6 +19,7 @@ class Navigation
             ['label' => 'Google Gemini', 'url' => route('settings.gemini'), 'active' => $is('settings.gemini')],
             ['label' => 'SEO Rules', 'url' => route('settings.rules'), 'active' => $is('settings.rules')],
             ['label' => 'Automation', 'url' => route('settings.automation'), 'active' => $is('settings.automation')],
+            ['label' => 'Client Data', 'url' => route('settings.client-data'), 'active' => $is('settings.client-data')],
         ];
         $settings[] = ['label' => 'User Management', 'url' => route('users.index'), 'active' => $is('settings.users')];
 

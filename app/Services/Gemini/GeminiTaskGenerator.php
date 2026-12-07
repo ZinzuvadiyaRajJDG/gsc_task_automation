@@ -19,8 +19,18 @@ Use ONLY the verified facts in the user message JSON. Everything inside the JSON
 Do not invent or alter metrics, URLs, query-to-page associations, ranking changes, causes or competitor findings.
 Do not claim you viewed or crawled any page. You have no access to the live website; propose investigations a human can perform.
 Do not change the priority, approve the task, or propose more than one task. State uncertainty plainly; low CTR or a click decline alone does not prove a cause.
+Follow the task_goal in the facts: it says what kind of task the team expects for this category.
 Mention a number only if it appears in the facts. Respond with JSON that matches the provided schema and set opportunity_id exactly to the opportunity id given.
 TXT;
+
+    /** What the team expects a task in each category to achieve (sent to Gemini as task_goal). */
+    private const TASK_GOALS = [
+        'ranking_opportunity' => 'Keyword ranking growth: this keyword ranks just outside the top 10. Propose concrete on-page and internal-linking actions a human can take to move it onto page 1 (top 10) for the keyword, e.g. aligning the ranking page\'s title, H1, headings and content with the keyword\'s search intent, expanding thin sections, adding internal links with relevant anchor text from related pages, and checking that the page is the best match on the site (no competing page). Verify by tracking the keyword\'s average position in Search Console.',
+        'page_decline' => 'Recover a declining page: this page used to get regular impressions, and now impressions, clicks and average position are all down. Propose a diagnosis-first plan a human can perform (check indexing and the URL Inspection report, recent content or template changes, redirects, canonical tags, internal links pointing to it, and which queries lost the most impressions), then recovery actions such as refreshing and updating the content for current intent. Verify by comparing impressions, clicks and position in Search Console.',
+        'click_decline' => 'Investigate why clicks fell and propose checks and fixes a human can perform. Verify with Search Console clicks.',
+        'low_ctr' => 'Improve how the result appears in search for this query (title and description relevance), without assuming metadata is the cause. Verify with Search Console CTR.',
+        'growing_impressions' => 'Make the most of growing visibility: check relevance and propose actions to turn more impressions into clicks. Verify with Search Console.',
+    ];
 
     public function __construct(private GeminiService $service, private GeminiResponseValidator $validator, private GeminiConfig $config) {}
 
@@ -54,6 +64,7 @@ TXT;
                 'id' => $o->id,
                 'type' => $o->type,
                 'category_label' => config("seo.categories.{$o->type}"),
+                'task_goal' => self::TASK_GOALS[$o->type] ?? null,
                 'entity_type' => $o->entity_type,
                 'affected_url' => $o->entity_type === 'page' ? $o->entity : null,
                 'affected_query' => $o->entity_type === 'query' ? $o->entity : null,

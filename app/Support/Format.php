@@ -94,7 +94,7 @@ class Format
     /** Short label used in dense tables. */
     public static function typeShort(?string $type): string
     {
-        return ['click_decline' => 'Click decline', 'low_ctr' => 'Low CTR', 'growing_impressions' => 'Growing impressions'][$type] ?? ucfirst(str_replace('_', ' ', (string) $type));
+        return ['ranking_opportunity' => 'Keyword to page 1', 'page_decline' => 'Page decline', 'click_decline' => 'Click decline', 'low_ctr' => 'Low CTR', 'growing_impressions' => 'Growing impressions'][$type] ?? ucfirst(str_replace('_', ' ', (string) $type));
     }
 
     /** Opportunity task-generation status. */
