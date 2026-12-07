@@ -9,6 +9,8 @@ return [
     'categories' => [
         'ranking_opportunity' => 'Keyword close to page 1',
         'page_decline' => 'Page losing visibility',
+        'indexing_issue' => 'Page not indexed or blocked',
+        'markup_issue' => 'Structured data errors',
         'click_decline' => 'Meaningful click decline',
         'low_ctr' => 'High impressions, low CTR',
         'growing_impressions' => 'Growing impressions',
@@ -16,7 +18,8 @@ return [
 
     // type: int|float|array. min/max are inclusive validation bounds.
     'rules' => [
-        'enabled_categories' => ['type' => 'array', 'default' => ['ranking_opportunity', 'page_decline'], 'label' => 'Enabled categories', 'help' => 'Only enabled categories are detected. Keyword ranking and page decline are on by default; the CTR, click-decline and growth categories are optional.'],
+        'enabled_categories' => ['type' => 'array', 'default' => ['indexing_issue', 'markup_issue', 'ranking_opportunity', 'page_decline'], 'label' => 'Enabled categories', 'help' => 'Only enabled categories are detected. Indexing, structured-data, keyword-ranking and page-decline checks are on by default; the CTR, click-decline and growth categories are optional.'],
+        'inspect_max_pages' => ['type' => 'int', 'default' => 20, 'min' => 1, 'max' => 100, 'label' => 'Indexing check - pages per analysis', 'help' => 'How many of the most visible pages Google is asked about (URL Inspection) each analysis, to find indexing and structured-data problems before Google emails about them. Results are reused for 24 hours. Google allows about 2,000 checks per day per site.'],
         'rank_position_min' => ['type' => 'float', 'default' => 11, 'min' => 1, 'max' => 100, 'label' => 'Keyword ranking - best position', 'help' => 'Keywords whose current average position is in this range are ranking opportunities (11 = top of page 2).'],
         'rank_position_max' => ['type' => 'float', 'default' => 30, 'min' => 1, 'max' => 100, 'label' => 'Keyword ranking - worst position', 'help' => 'Upper end of the ranking-opportunity range. Keywords ranked worse than this are ignored.'],
         'rank_min_impressions' => ['type' => 'int', 'default' => 30, 'min' => 1, 'max' => 100000000, 'label' => 'Keyword ranking - minimum impressions', 'help' => 'Current-period impressions a keyword needs, so only keywords with real search demand become tasks.'],
@@ -34,6 +37,13 @@ return [
         'impression_growth_pct' => ['type' => 'float', 'default' => 20, 'min' => 1, 'max' => 100000, 'label' => 'Impression growth (%)', 'help' => 'Minimum percentage growth in page impressions.'],
         'task_limit' => ['type' => 'int', 'default' => 3, 'min' => 1, 'max' => 3, 'label' => 'Task limit per client per cycle', 'help' => 'Maximum tasks generated per analysis cycle. Never more than 3.'],
         'critical_urls' => ['type' => 'array', 'default' => [], 'label' => 'Business-critical URLs', 'help' => 'One full URL per line. Importance is only ever taken from this explicit list, never inferred from URL text.'],
+    ],
+
+    // Google URL Inspection (indexing / structured-data checks).
+    'inspection' => [
+        'reuse_hours' => 24,           // a page inspected more recently than this is not asked about again
+        'max_age_hours' => 72,         // older results are never used to create findings
+        'time_budget_seconds' => 45,   // stop asking Google after this long in one analysis step (shared hosting)
     ],
 
     // Detection safety limits (shared-hosting friendly).

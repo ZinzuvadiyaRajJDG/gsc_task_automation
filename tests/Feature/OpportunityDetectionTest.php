@@ -78,12 +78,12 @@ class OpportunityDetectionTest extends TestCase
         ], $keys);
     }
 
-    public function test_keyword_ranking_opportunities_and_page_declines_are_the_default_categories(): void
+    public function test_indexing_markup_keyword_and_page_decline_checks_are_the_default_categories(): void
     {
         [, $run] = $this->fixture();
         $res = app(OpportunityDetector::class)->detect($run, app(RuleSet::class)->effective());
 
-        $this->assertSame(['ranking_opportunity', 'page_decline'], RuleSet::defaults()['enabled_categories']);
+        $this->assertSame(['indexing_issue', 'markup_issue', 'ranking_opportunity', 'page_decline'], RuleSet::defaults()['enabled_categories']);
         $this->assertSame([], array_values(array_intersect(array_column($res['opportunities'], 'type'), ['click_decline', 'low_ctr', 'growing_impressions'])));
     }
 

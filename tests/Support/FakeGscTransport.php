@@ -24,14 +24,29 @@ class FakeGscTransport implements GscTransport
     ];
 
     public int $pageCount = 40;
+
     public int $queryCount = 60;
+
     public ?string $firstIncompleteDate = null;
+
     public bool $emptyTotals = false;
+
     /** @var array<string,array> dimension-key => fixed rows (overrides generation) */
     public array $override = [];
-    /** @var null|callable(array,int):void  invoked before each query; may throw GscException */
+
+    /** @var null|callable(array,int):void invoked before each query; may throw GscException */
     public $beforeQuery = null;
+
     public ?GscException $listException = null;
+
+    /** @var array<int,string> every URL passed to inspectUrl(), in order */
+    public array $inspected = [];
+
+    /** @var array<string,array> url => inspection result overrides (merged over a healthy default) */
+    public array $inspections = [];
+
+    /** @var null|callable(string,int):void invoked before each inspection; may throw GscException */
+    public $beforeInspect = null;
 
     public function listSites(GscConnection $connection): array
     {
@@ -54,6 +69,20 @@ class FakeGscTransport implements GscTransport
         $rows = array_slice($all, $body['startRow'], $body['rowLimit']);
 
         return ['rows' => $rows, 'aggregation' => 'byProperty', 'first_incomplete_date' => $key === 'date' ? $this->firstIncompleteDate : null];
+    }
+
+    public function inspectUrl(GscConnection $connection, string $property, string $url): array
+    {
+        $this->inspected[] = $url;
+        if ($this->beforeInspect) {
+            ($this->beforeInspect)($url, count($this->inspected));
+        }
+
+        return ($this->inspections[$url] ?? []) + [
+            'verdict' => 'PASS', 'coverage_state' => 'Submitted and indexed', 'indexing_state' => 'INDEXING_ALLOWED', 'robots_txt_state' => 'ALLOWED',
+            'page_fetch_state' => 'SUCCESSFUL', 'last_crawl_time' => now()->subDay()->toIso8601String(), 'google_canonical' => $url, 'user_canonical' => $url,
+            'rich_verdict' => null, 'rich_items' => [],
+        ];
     }
 
     public function callsFor(string $dims): array
@@ -92,7 +121,7 @@ class FakeGscTransport implements GscTransport
             $clicks = (int) floor($impr * (0.01 + (($i * 13 + $seed) % 90) / 1000));
             $pos = 1 + (($i * 7 + $seed) % 400) / 10;
             $label = $isPage ? "https://fixture.test/page-{$i}/" : "fixture query {$i}";
-            $keys = $key === 'query,page' ? ["fixture query {$i}", "https://fixture.test/page-".(($i % 10) + 1).'/'] : [$label];
+            $keys = $key === 'query,page' ? ["fixture query {$i}", 'https://fixture.test/page-'.(($i % 10) + 1).'/'] : [$label];
             $rows[] = ['keys' => $keys, 'clicks' => $clicks, 'impressions' => $impr, 'ctr' => $impr ? $clicks / $impr : 0.0, 'position' => $pos];
         }
 

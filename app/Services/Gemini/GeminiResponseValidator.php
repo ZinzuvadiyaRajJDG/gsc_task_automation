@@ -16,6 +16,7 @@ use App\Services\Analysis\RuleSet;
 class GeminiResponseValidator
 {
     public const LIMITS = ['task_title' => 160, 'finding' => 1500, 'opportunity_explanation' => 2000, 'verification_method' => 1000, 'data_gap_notes' => 1000, 'action' => 600];
+
     public const MAX_ACTIONS = 8;
 
     private const LIVE_REVIEW = [
@@ -179,7 +180,8 @@ class GeminiResponseValidator
 
     private function allowedUrls(array $facts): array
     {
-        $urls = array_filter([$facts['opportunity']['affected_url'] ?? null, $facts['opportunity']['related_page'] ?? null, $facts['client']['website'] ?? null]);
+        $urls = array_filter([$facts['opportunity']['affected_url'] ?? null, $facts['opportunity']['related_page'] ?? null, $facts['client']['website'] ?? null,
+            $facts['inspection']['url'] ?? null, $facts['inspection']['google_canonical'] ?? null, $facts['inspection']['user_canonical'] ?? null]);
         foreach ($facts['confirmed_query_pages'] ?? [] as $p) {
             $urls[] = $p['page'];
         }

@@ -279,6 +279,20 @@ Columns: `id`, `client_id` (FK, cascade), `current_start`, `current_end`, `previ
 
 Unique key `automation_cycle_unique (client_id, current_start, current_end, previous_start, previous_end)`: the same weeks for the same client can never produce two cycles, so ticks, retries, catch-ups and Run Now cannot duplicate work. A retry re-uses the row and its (adopted) `analysis_run`.
 
+### `gsc_url_inspections` (migration `2026_12_07_144354_create_gsc_url_inspections_table`)
+
+Latest Google URL Inspection result per client page (one row per `client_id` + `url_hash`; rows are overwritten by newer inspections).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `client_id` | FK clients, cascade | |
+| `property_identifier`, `url`, `url_hash` | varchar / text / char(40) | `url_hash = sha1(url)`, the same hash as `gsc_page_data.page_hash` |
+| `verdict`, `coverage_state`, `indexing_state`, `robots_txt_state`, `page_fetch_state` | varchar | As returned by Google (`PASS`/`FAIL`/`NEUTRAL`, "Crawled - currently not indexed", ...) |
+| `last_crawl_at` | timestamp null | Google's last crawl of the page |
+| `google_canonical`, `user_canonical` | text null | |
+| `rich_verdict`, `rich_items` | varchar / json | Structured-data verdict and detected items with their issues |
+| `inspected_at` | datetime | Results older than 72 hours are never used for findings |
+
 ### Other additions
 
 | Table | Added | Purpose |

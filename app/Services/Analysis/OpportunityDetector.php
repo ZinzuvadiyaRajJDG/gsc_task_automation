@@ -3,6 +3,7 @@
 namespace App\Services\Analysis;
 
 use App\Models\GscFetchRun;
+use App\Models\GscUrlInspection;
 use App\Services\Gsc\PerformanceReader;
 use Illuminate\Support\Facades\DB;
 
@@ -53,6 +54,26 @@ class OpportunityDetector
             }
             if ($truncated) {
                 $gaps[] = ['type' => 'truncated', 'message' => "More declining pages matched than the safety limit of {$limit}; the largest impression losses were kept."];
+            }
+        }
+
+        $wantIndexing = in_array('indexing_issue', $enabled, true);
+        $wantMarkup = in_array('markup_issue', $enabled, true);
+        if ($wantIndexing || $wantMarkup) {
+            [$inspections, $rows] = $this->inspectedPages($run);
+            if (! $rows) {
+                $gaps[] = ['type' => 'not_evaluated', 'message' => 'No recent Google URL Inspection results were available for this snapshot, so indexing and structured-data problems could not be checked.'];
+            }
+            $perType = ['indexing_issue' => 0, 'markup_issue' => 0];
+            foreach ($rows as $r) {
+                $inspection = $inspections[$r->entity_hash];
+                foreach (['indexing_issue' => $wantIndexing, 'markup_issue' => $wantMarkup] as $type => $wanted) {
+                    $assessment = $wanted && $perType[$type] < $limit ? ($type === 'indexing_issue' ? $this->assessIndexing($inspection) : $this->assessMarkup($inspection)) : null;
+                    if ($assessment) {
+                        $perType[$type]++;
+                        $found[] = $this->build($run, $type, 'page', $r, $rules, $incomplete, $assessment);
+                    }
+                }
             }
         }
 
@@ -208,6 +229,118 @@ class OpportunityDetector
         return [$rows->take($limit)->all(), $rows->count() > $limit, $newPages];
     }
 
+    /**
+     * Pages of this snapshot that have a recent Google URL Inspection result.
+     *
+     * @return array{0:array<string,GscUrlInspection>,1:array<int,object>}
+     */
+    private function inspectedPages(GscFetchRun $run): array
+    {
+        $inspections = GscUrlInspection::where('client_id', $run->client_id)
+            ->where('inspected_at', '>=', now()->subHours((int) config('seo.inspection.max_age_hours')))
+            ->get()->keyBy('url_hash')->all();
+        if (! $inspections) {
+            return [[], []];
+        }
+        $rows = $this->reader->entityQuery($run, 'pages', [])->whereIn('entity_hash', array_keys($inspections))
+            ->reorder()->orderByRaw('GREATEST(COALESCE(cur_impressions, 0), COALESCE(prev_impressions, 0)) desc')->orderBy('label')->get()->all();
+
+        return [$inspections, $rows];
+    }
+
+    /**
+     * Index-status problems Google reports for a page, or null when it is indexed normally. Deliberate exclusions
+     * (redirects, alternate pages with a proper canonical) are not problems.
+     *
+     * @return null|array{problems:array<int,string>,severity:float,inspection:array}
+     */
+    private function assessIndexing(GscUrlInspection $i): ?array
+    {
+        $problems = [];
+        $coverage = mb_strtolower((string) $i->coverage_state);
+        $coverageRules = [
+            ['/\b404\b|not found/', 'the page returns 404 (not found)', 1.0],
+            ['/server error|5xx/', 'the server returns an error (5xx) when Google fetches it', 1.0],
+            ['/blocked by robots/', 'it is blocked by robots.txt', 1.0],
+            ['/noindex/', 'it is excluded by a noindex directive', 1.0],
+            ['/unauthorized|\b401\b|forbidden|\b403\b/', 'Google is denied access (401/403)', 0.9],
+            ['/soft 404/', 'Google treats the page as a soft 404', 0.8],
+            ['/crawl anomaly|redirect error/', 'Google hit a crawl or redirect error', 0.8],
+            ['/crawled - currently not indexed/', 'Google crawled it but chose not to index it', 0.7],
+            ['/discovered - currently not indexed/', 'Google knows the URL but has not crawled or indexed it yet', 0.6],
+            ['/duplicate/', 'Google treats it as a duplicate of another page', 0.6],
+        ];
+        $severity = 0.0;
+        $add = function (string $label, float $weight) use (&$problems, &$severity) {
+            $problems[$label] = $label;
+            $severity = max($severity, $weight);
+        };
+        foreach ($coverageRules as [$pattern, $label, $weight]) {
+            if (preg_match($pattern, $coverage)) {
+                $add($label, $weight);
+            }
+        }
+        if (in_array($i->indexing_state, ['BLOCKED_BY_META_TAG', 'BLOCKED_BY_HTTP_HEADER'], true)) {
+            $add('indexing is blocked by a noindex tag or X-Robots-Tag header', 1.0);
+        }
+        if ($i->robots_txt_state === 'DISALLOWED' || $i->indexing_state === 'BLOCKED_BY_ROBOTS_TXT') {
+            $add('it is blocked by robots.txt', 1.0);
+        }
+        $fetchProblems = ['NOT_FOUND' => ['the page returns 404 (not found)', 1.0], 'SERVER_ERROR' => ['the server returns an error (5xx) when Google fetches it', 1.0], 'SOFT_404' => ['Google treats the page as a soft 404', 0.8],
+            'ACCESS_DENIED' => ['Google is denied access (401/403)', 0.9], 'ACCESS_FORBIDDEN' => ['Google is denied access (401/403)', 0.9], 'BLOCKED_4XX' => ['Google is denied access (401/403)', 0.9],
+            'REDIRECT_ERROR' => ['Google hit a crawl or redirect error', 0.8], 'INTERNAL_CRAWL_ERROR' => ['Google hit a crawl or redirect error', 0.8], 'INVALID_URL' => ['the URL is invalid for Google', 0.8]];
+        if (isset($fetchProblems[$i->page_fetch_state])) {
+            $add(...$fetchProblems[$i->page_fetch_state]);
+        }
+        if ($i->user_canonical && $i->google_canonical && RuleSet::normaliseUrl($i->user_canonical) !== RuleSet::normaliseUrl($i->google_canonical)) {
+            $add('Google chose a different canonical URL than the one declared on the page', 0.6);
+        }
+        if (! $problems && $i->verdict === 'FAIL') {
+            $add('Google reports the page as not indexed ('.($i->coverage_state ?: 'no detail given').')', 0.7);
+        }
+        if (! $problems) {
+            return null;
+        }
+
+        return ['problems' => array_values($problems), 'severity' => $severity, 'inspection' => $this->inspectionEvidence($i, array_values($problems), $severity)];
+    }
+
+    /**
+     * Structured-data (rich result / merchant listing) ERRORS Google reports. Warnings are not findings.
+     *
+     * @return null|array{problems:array<int,string>,severity:float,inspection:array}
+     */
+    private function assessMarkup(GscUrlInspection $i): ?array
+    {
+        $problems = [];
+        foreach ($i->rich_items ?? [] as $item) {
+            $errors = collect($item['issues'] ?? [])->filter(fn ($x) => mb_strtoupper((string) ($x['severity'] ?? '')) === 'ERROR')
+                ->map(fn ($x) => mb_substr(trim((string) ($x['message'] ?? 'unspecified error')), 0, 200))->countBy()->all();
+            foreach ($errors as $message => $count) {
+                $problems[] = ($item['type'] ?? 'Structured data').': '.$message.($count > 1 ? " (x{$count})" : '');
+            }
+        }
+        $problems = array_slice($problems, 0, 10);
+        if (! $problems && $i->rich_verdict === 'FAIL') {
+            $problems[] = 'Google reports structured data errors on this page (no detail given)';
+        }
+        if (! $problems) {
+            return null;
+        }
+        $severity = collect($i->rich_items ?? [])->flatMap(fn ($x) => $x['issues'] ?? [])->contains(fn ($x) => mb_strtoupper((string) ($x['severity'] ?? '')) === 'ERROR') ? 0.8 : 0.6;
+
+        return ['problems' => $problems, 'severity' => $severity, 'inspection' => $this->inspectionEvidence($i, $problems, $severity)];
+    }
+
+    private function inspectionEvidence(GscUrlInspection $i, array $problems, float $severity): array
+    {
+        return [
+            'url' => $i->url, 'verdict' => $i->verdict, 'coverage_state' => $i->coverage_state, 'indexing_state' => $i->indexing_state, 'robots_txt_state' => $i->robots_txt_state,
+            'page_fetch_state' => $i->page_fetch_state, 'last_crawl' => $i->last_crawl_at?->toDateString(), 'google_canonical' => $i->google_canonical, 'user_canonical' => $i->user_canonical,
+            'rich_verdict' => $i->rich_verdict, 'inspected' => $i->inspected_at?->toDateString(), 'problems' => $problems, 'severity' => $severity,
+        ];
+    }
+
     private function cmp(object $r): array
     {
         return Comparison::compare(
@@ -216,7 +349,7 @@ class OpportunityDetector
         );
     }
 
-    private function build(GscFetchRun $run, string $type, string $entityType, object $r, array $rules, bool $incomplete): array
+    private function build(GscFetchRun $run, string $type, string $entityType, object $r, array $rules, bool $incomplete, ?array $inspection = null): array
     {
         $cmp = $this->cmp($r);
         $c = $cmp['changes'];
@@ -224,6 +357,10 @@ class OpportunityDetector
         $prev = $cmp['previous'];
 
         $reason = match ($type) {
+            'indexing_issue' => sprintf('Google URL Inspection reports: %s. The page had %s impressions in the current period (previous period: %s). Inspected %s; this is Google\'s last known state of the page, not a live crawl.',
+                implode('; ', $inspection['problems'] ?? []), $this->n($cur['impressions']), $this->n($prev['impressions']), $inspection['inspection']['inspected'] ?? 'recently'),
+            'markup_issue' => sprintf('Google URL Inspection found structured data errors: %s. The page had %s impressions in the current period (previous period: %s). Inspected %s; errors can make a page ineligible for rich results or merchant listings.',
+                implode('; ', $inspection['problems'] ?? []), $this->n($cur['impressions']), $this->n($prev['impressions']), $inspection['inspection']['inspected'] ?? 'recently'),
             'ranking_opportunity' => sprintf('Keyword ranks at average position %s with %s impressions and %s clicks; it is not yet in the top 10 (page 1)%s. Rule: position %s-%s and at least %s impressions.',
                 $this->n($cur['position'], 1), $this->n($cur['impressions']), $this->n($cur['clicks']),
                 $c['position_change'] === null ? '' : sprintf('. Previous average position %s (%s)', $this->n($prev['position'], 1), $c['position_direction']),
@@ -255,7 +392,7 @@ class OpportunityDetector
                 'state' => $cmp['state'],
                 'thresholds' => array_intersect_key($rules, array_flip($this->thresholdKeys($type))),
                 'position_note' => 'Position change is diagnostic only; lower position numbers are better.',
-            ],
+            ] + ($inspection ? ['inspection' => $inspection['inspection']] : []),
         ];
 
         return $opp + $this->scorer->score($opp, $rules, $incomplete);
@@ -294,6 +431,7 @@ class OpportunityDetector
     private function thresholdKeys(string $type): array
     {
         return match ($type) {
+            'indexing_issue', 'markup_issue' => ['inspect_max_pages'],
             'ranking_opportunity' => ['rank_position_min', 'rank_position_max', 'rank_min_impressions'],
             'page_decline' => ['page_decline_min_prev_impressions', 'page_decline_pct', 'page_decline_min_position_drop'],
             'click_decline' => ['min_previous_clicks', 'min_clicks_lost', 'decline_pct'],

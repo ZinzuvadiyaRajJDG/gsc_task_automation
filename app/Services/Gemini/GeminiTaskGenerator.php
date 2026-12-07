@@ -25,6 +25,8 @@ TXT;
 
     /** What the team expects a task in each category to achieve (sent to Gemini as task_goal). */
     private const TASK_GOALS = [
+        'indexing_issue' => 'Fix an indexing problem before it costs more traffic: Google URL Inspection reports a problem that can keep this page out of search results (see the inspection facts). Explain in plain words what the reported state means, then propose concrete checks and fixes a human can perform for exactly those problems (for example robots.txt and noindex settings, the HTTP status the page returns, the declared canonical, internal links and sitemap inclusion, content quality for pages Google crawled but did not index), and finally asking Google to re-check the page with URL Inspection and validating the fix in Search Console. The inspection shows Google\'s last known state, which may differ from the live page now, so tell the team to confirm the current state first.',
+        'markup_issue' => 'Fix structured data errors: Google URL Inspection reports errors in the structured data (rich results or merchant listings) on this page (see the inspection facts). Propose concrete steps to correct exactly those errors in the page markup or product feed (for example the missing or invalid required properties named in the errors), validate with Google\'s Rich Results Test, then request re-validation in Search Console. Do not invent properties that are not named in the facts.',
         'ranking_opportunity' => 'Keyword ranking growth: this keyword ranks just outside the top 10. Propose concrete on-page and internal-linking actions a human can take to move it onto page 1 (top 10) for the keyword, e.g. aligning the ranking page\'s title, H1, headings and content with the keyword\'s search intent, expanding thin sections, adding internal links with relevant anchor text from related pages, and checking that the page is the best match on the site (no competing page). Verify by tracking the keyword\'s average position in Search Console.',
         'page_decline' => 'Recover a declining page: this page used to get regular impressions, and now impressions, clicks and average position are all down. Propose a diagnosis-first plan a human can perform (check indexing and the URL Inspection report, recent content or template changes, redirects, canonical tags, internal links pointing to it, and which queries lost the most impressions), then recovery actions such as refreshing and updating the content for current intent. Verify by comparing impressions, clicks and position in Search Console.',
         'click_decline' => 'Investigate why clicks fell and propose checks and fixes a human can perform. Verify with Search Console clicks.',
@@ -58,7 +60,7 @@ TXT;
         $o->loadMissing('client');
         $fmt = fn ($d) => $d?->toDateString();
 
-        return [
+        $facts = [
             'client' => ['name' => $o->client->name, 'website' => $o->client->website_url],
             'opportunity' => [
                 'id' => $o->id,
@@ -82,6 +84,11 @@ TXT;
             'known_gaps' => array_values($knownGaps),
             'notes' => ['ctr_unit' => 'percent', 'position' => 'average position; lower numbers are better', 'change_definitions' => 'absolute = current - previous; percent = (current - previous) / previous * 100; ctr change in percentage points'],
         ];
+        if ($inspection = $o->evidence['inspection'] ?? null) {
+            $facts['inspection'] = $inspection; // Google URL Inspection facts (indexing / structured-data findings only)
+        }
+
+        return $facts;
     }
 
     public function requestBody(array $facts): array

@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\GscException;
 use App\Models\GscFetchRun;
 use App\Models\GscPageData;
 use App\Services\Gsc\ComparisonPeriods;
 use App\Services\Gsc\GscCollector;
+use App\Services\Gsc\PerformanceReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -55,7 +57,8 @@ class GscPerformanceTest extends TestCase
         $this->actingAs($this->admin());
         $res = $this->get($this->q($p, ['client' => $client->id]))->assertOk();
         $res->assertSee(number_format($cur->clicks))->assertSee(number_format($cur->impressions));
-        $res->assertSee(number_format($cur->ctr * 100, 2).'%')->assertSee('https://fixture.test/page-1/');
+        $topPage = $run->pageRows()->where('period', 'current')->orderByDesc('clicks')->orderBy('page')->value('page'); // the generated data depends on the dates, so never hard-code a page
+        $res->assertSee(number_format($cur->ctr * 100, 2).'%')->assertSee($topPage);
         $res->assertSee('Snapshot')->assertSee('#'.$run->id)->assertSee('Final data');
 
         $this->get($this->q($p, ['client' => $client->id, 'tab' => 'queries']))->assertSee('fixture query 1');
@@ -168,7 +171,7 @@ class GscPerformanceTest extends TestCase
     public function test_google_failure_is_reported_to_the_user(): void
     {
         $fake = $this->fakeGsc();
-        $fake->beforeQuery = fn () => throw new \App\Exceptions\GscException('Google rejected the credentials (401).', 'auth', 401);
+        $fake->beforeQuery = fn () => throw new GscException('Google rejected the credentials (401).', 'auth', 401);
         $client = $this->connectedClient();
         $p = ComparisonPeriods::latestComplete();
         $this->actingAs($this->admin())->post('/gsc/fetch', $p->toArray() + ['client_id' => $client->id, 'search_type' => 'web'])->assertSessionHas('error');
@@ -220,7 +223,7 @@ class GscPerformanceTest extends TestCase
     public function test_chart_data_aligns_days_and_keeps_missing_days_null(): void
     {
         [$client, $p, $run] = $this->seedRun();
-        $daily = app(\App\Services\Gsc\PerformanceReader::class)->daily($run);
+        $daily = app(PerformanceReader::class)->daily($run);
         $this->assertCount(7, $daily['labels']);
         $this->assertCount(7, $daily['metrics']['clicks']['current']);
         $this->assertNotContains(null, $daily['metrics']['clicks']['current']);
@@ -232,7 +235,7 @@ class GscPerformanceTest extends TestCase
     public function test_latest_run_ignores_other_dates_search_types_and_failed_runs(): void
     {
         [$client, $p, $run] = $this->seedRun();
-        $reader = app(\App\Services\Gsc\PerformanceReader::class);
+        $reader = app(PerformanceReader::class);
         $this->assertSame($run->id, $reader->latestRun($client, $p, 'web')->id);
         $this->assertNull($reader->latestRun($client, $p, 'image'));
         $run->update(['status' => 'failed']);
@@ -245,7 +248,7 @@ class GscPerformanceTest extends TestCase
         $client = $this->connectedClient();
         $this->snapshot($client, ['https://s.test/down' => [[1, 100, 5.0], [9, 100, 5.0]], 'https://s.test/up' => [[9, 100, 5.0], [1, 100, 5.0]]]);
         $this->actingAs($this->admin());
-        $p = \App\Services\Gsc\ComparisonPeriods::latestComplete();
+        $p = ComparisonPeriods::latestComplete();
         $asc = $this->get($this->q($p, ['client' => $client->id, 'sort' => 'change_clicks', 'dir' => 'asc']))->assertOk()->original->getData()['rows'];
         $this->assertSame(['https://s.test/down', 'https://s.test/up'], collect($asc->items())->pluck('label')->all());
     }

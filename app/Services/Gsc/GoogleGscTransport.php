@@ -6,6 +6,7 @@ use App\Exceptions\GscException;
 use App\Models\GscConnection;
 use Google\Service\Exception as GoogleServiceException;
 use Google\Service\SearchConsole;
+use Google\Service\SearchConsole\InspectUrlIndexRequest;
 use Google\Service\SearchConsole\SearchAnalyticsQueryRequest;
 
 /** Real transport: the official google/apiclient Search Console service. */
@@ -61,6 +62,45 @@ class GoogleGscTransport implements GscTransport
             'rows' => $rows,
             'aggregation' => $response->getResponseAggregationType(),
             'first_incomplete_date' => $meta ? $meta->getFirstIncompleteDate() : null,
+        ];
+    }
+
+    public function inspectUrl(GscConnection $connection, string $property, string $url): array
+    {
+        $service = $this->service($connection);
+
+        $request = new InspectUrlIndexRequest;
+        $request->setInspectionUrl($url);
+        $request->setSiteUrl($property);
+        $request->setLanguageCode('en-US');
+
+        try {
+            $response = $service->urlInspection_index->inspect($request);
+        } catch (\Throwable $e) {
+            throw $this->translate($e);
+        }
+
+        $result = $response->getInspectionResult();
+        $index = $result?->getIndexStatusResult();
+        $rich = $result?->getRichResultsResult();
+
+        $items = collect($rich?->getDetectedItems() ?? [])->map(fn ($d) => [
+            'type' => $d->getRichResultType(),
+            'issues' => collect($d->getItems() ?? [])->flatMap(fn ($i) => $i->getIssues() ?? [])
+                ->map(fn ($issue) => ['severity' => $issue->getSeverity(), 'message' => $issue->getIssueMessage()])->values()->all(),
+        ])->values()->all();
+
+        return [
+            'verdict' => $index?->getVerdict(),
+            'coverage_state' => $index?->getCoverageState(),
+            'indexing_state' => $index?->getIndexingState(),
+            'robots_txt_state' => $index?->getRobotsTxtState(),
+            'page_fetch_state' => $index?->getPageFetchState(),
+            'last_crawl_time' => $index?->getLastCrawlTime(),
+            'google_canonical' => $index?->getGoogleCanonical(),
+            'user_canonical' => $index?->getUserCanonical(),
+            'rich_verdict' => $rich?->getVerdict(),
+            'rich_items' => $items,
         ];
     }
 

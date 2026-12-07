@@ -7,12 +7,16 @@ use App\Models\ActivityLog;
 use App\Models\AnalysisRun;
 use App\Models\AutomationCycle;
 use App\Models\Client;
+use App\Models\GscConnection;
 use App\Models\SeoTask;
+use App\Services\ActivityLogger;
+use App\Services\Analysis\AnalysisPipeline;
 use App\Services\Automation\AutomationEngine;
 use App\Services\Automation\WeeklyWindowSelector;
-use App\Services\Gsc\ComparisonPeriods;
+use App\Services\Gsc\GscTransport;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -61,7 +65,7 @@ class AutomationEngineTest extends TestCase
     private function geminiEchoes(): void
     {
         $this->readyGemini();
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(function (Request $r) {
             $facts = json_decode($r->data()['contents'][0]['parts'][0]['text'], true);
 
@@ -254,22 +258,27 @@ class AutomationEngineTest extends TestCase
         $good = $this->auto(['name' => 'GOOD']);
         $bad->gscConnection->update(['property_identifier' => 'sc-domain:bad.test']);
         // Failure is driven by the property, so only the BAD client's requests fail.
-        $this->app->instance(\App\Services\Gsc\GscTransport::class, new class($real, 'sc-domain:bad.test') implements \App\Services\Gsc\GscTransport
+        $this->app->instance(GscTransport::class, new class($real, 'sc-domain:bad.test') implements GscTransport
         {
             public function __construct(private $inner, private string $bad) {}
 
-            public function listSites(\App\Models\GscConnection $c): array
+            public function listSites(GscConnection $c): array
             {
                 return $this->inner->listSites($c);
             }
 
-            public function query(\App\Models\GscConnection $c, string $property, array $body): array
+            public function query(GscConnection $c, string $property, array $body): array
             {
                 if ($property === $this->bad) {
                     throw new GscException('Google rejected the credentials (401).', 'auth', 401);
                 }
 
                 return $this->inner->query($c, $property, $body);
+            }
+
+            public function inspectUrl(GscConnection $c, string $property, string $url): array
+            {
+                return $this->inner->inspectUrl($c, $property, $url);
             }
         });
 
@@ -462,7 +471,7 @@ class AutomationEngineTest extends TestCase
         // An administrator fixes the credentials and retries manually: same cycle, same periods, tasks never duplicated.
         $this->assertSame('revoked', $c->gscConnection->fresh()->status, 'Google rejecting the credentials marks the connection revoked');
         $state->fail = false;
-        \App\Models\GscConnection::where('client_id', $c->id)->update(['status' => 'connected']);   // the administrator reconnects in Settings
+        GscConnection::where('client_id', $c->id)->update(['status' => 'connected']);   // the administrator reconnects in Settings
         $user = $this->admin();
         $this->travelTo($this->at('2026-12-08 10:00'));
         $cy = $this->engine()->retryCycle($cy, $user, 20, $this->at('2026-12-08 10:00'));
@@ -505,7 +514,7 @@ class AutomationEngineTest extends TestCase
     {
         $this->fakeGsc();
         $this->readyGemini(['retries' => 0]);
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
         Http::fake(['*' => Http::response(['error' => ['code' => 503, 'message' => 'The model is overloaded.', 'status' => 'UNAVAILABLE']], 503)]);
         $this->enable();
         $c = $this->auto();
@@ -536,7 +545,7 @@ class AutomationEngineTest extends TestCase
         $this->engine()->dispatchSlot($this->at(self::MONDAY), 'cli');
         $cy = $this->cycle($c);
         // A process killed mid-run (hosting time limit): a run stuck in "fetching" with an old heartbeat.
-        $run = app(\App\Services\Analysis\AnalysisPipeline::class)->start($c, $cy->periods(), 'web', null, 'scheduled', ['require_final' => true, 'task_cap' => 3]);
+        $run = app(AnalysisPipeline::class)->start($c, $cy->periods(), 'web', null, 'scheduled', ['require_final' => true, 'task_cap' => 3]);
         $run->update(['status' => 'running', 'stage' => 'fetching', 'heartbeat_at' => now()->subHours(2)]);
         $cy->update(['status' => 'running', 'analysis_run_id' => $run->id, 'attempts' => 1]);
 
@@ -596,7 +605,7 @@ class AutomationEngineTest extends TestCase
 
     public function test_prune_removes_old_heartbeats_and_old_logs_only(): void
     {
-        $log = app(\App\Services\ActivityLogger::class);
+        $log = app(ActivityLogger::class);
         $old = $log->log('scheduler.heartbeat', 'info', 'x');
         $oldOther = $log->log('client.created', 'success', 'x');
         $keepBeat = $log->log('scheduler.heartbeat', 'info', 'x');

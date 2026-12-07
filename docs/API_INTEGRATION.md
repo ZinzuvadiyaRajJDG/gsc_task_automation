@@ -22,6 +22,11 @@ CLI: `php artisan analysis:run {clientId} [--current-start= --current-end= --pre
 
 CLI: `php artisan gsc:fetch {clientId} [--current-start= --current-end= --previous-start= --previous-end= --search-type=web --query-pages]`
 
+### URL Inspection API (indexing and structured-data checks)
+* **Call:** `urlInspection.index.inspect` for one URL of the property, using the same read-only scope and credentials. It returns Google's last known index status (coverage state, robots.txt, fetch state, canonicals, last crawl) and structured-data (rich result / merchant listing) results. It is Google's stored view, **not a live crawl**.
+* **When:** during the *detecting* stage, only if *Page not indexed or blocked* or *Structured data errors* is enabled. The most visible pages of the snapshot are asked about (business-critical URLs first), at most *Indexing check - pages per analysis* (default 20) per run.
+* **Limits and safety:** Google allows about 2,000 inspections per day per site. Results are reused for 24 hours, a 45-second budget per step protects shared hosting, and quota / permission / repeated errors stop the step and are recorded as a data gap. A failure here never fails the analysis.
+
 ## Google Gemini (Developer API / Google AI Studio)
 
 Only the Gemini Developer API is used (no OpenAI, no ClickUp). Implemented in `app/Services/Gemini/`.

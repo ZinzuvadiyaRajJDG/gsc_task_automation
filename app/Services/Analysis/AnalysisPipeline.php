@@ -20,6 +20,7 @@ use App\Services\Gsc\ComparisonPeriods;
 use App\Services\Gsc\DateRangeValidator;
 use App\Services\Gsc\GscCollector;
 use App\Services\Gsc\PerformanceReader;
+use App\Services\Gsc\UrlInspectionCollector;
 use App\Services\Tasks\TaskFactory;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
@@ -48,6 +49,7 @@ class AnalysisPipeline
         private TaskFactory $tasks,
         private DateRangeValidator $validator,
         private ActivityLogger $log,
+        private UrlInspectionCollector $inspections,
     ) {}
 
     // ------------------------------------------------------------------ lifecycle
@@ -262,7 +264,18 @@ class AnalysisPipeline
         $this->stage($run, 'detecting');
         $fetch = GscFetchRun::findOrFail($run->gsc_fetch_run_id);
         $rules = $run->rules_snapshot['effective'];
+
+        // Ask Google about the most visible pages first (indexing / structured data). Never fails the analysis.
+        $inspection = ['checked' => 0, 'reused' => 0, 'failed' => 0, 'gaps' => []];
+        if (array_intersect(['indexing_issue', 'markup_issue'], $rules['enabled_categories'])) {
+            try {
+                $inspection = $this->inspections->collect($fetch, $rules);
+            } catch (Throwable $e) {
+                $inspection['gaps'][] = ['type' => 'inspection_unavailable', 'message' => 'URL inspection was skipped: '.Str::limit($e->getMessage(), 200)];
+            }
+        }
         $res = $this->detector->detect($fetch, $rules);
+        $res['gaps'] = array_merge($inspection['gaps'], $res['gaps']);
         $limit = min((int) $rules['task_limit'], (int) config('analysis.hard_task_cap'), (int) ($run->options['task_cap'] ?? 99));
 
         $dupes = 0;
@@ -307,7 +320,7 @@ class AnalysisPipeline
 
         $gaps = array_merge($run->data_gaps ?? [], array_map(fn ($g) => ['source' => 'analysis'] + $g, $res['gaps']));
         $summary = $run->summary ?? [];
-        $summary['detection'] = $res['stats'] + ['selected' => $selected, 'task_limit' => $limit];
+        $summary['detection'] = $res['stats'] + ['selected' => $selected, 'task_limit' => $limit] + ['inspection' => array_diff_key($inspection, ['gaps' => 1])];
         $run->update([
             'data_gaps' => $gaps, 'summary' => $summary, 'opportunities_count' => count($res['opportunities']), 'duplicates_skipped' => $dupes, 'stage' => 'generating',
         ]);

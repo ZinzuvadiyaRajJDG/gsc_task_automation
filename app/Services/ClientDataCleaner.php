@@ -28,7 +28,7 @@ class ClientDataCleaner
     public function summary(Client $client): array
     {
         $rows = 0;
-        foreach (['gsc_page_data', 'gsc_query_data', 'gsc_property_data'] as $table) {
+        foreach (['gsc_page_data', 'gsc_query_data', 'gsc_property_data', 'gsc_url_inspections'] as $table) {
             $rows += DB::table($table)->where('client_id', $client->id)->count();
         }
 
@@ -73,7 +73,7 @@ class ClientDataCleaner
 
             $runIds = DB::table('analysis_runs')->where('client_id', $client->id)->pluck('id');
             DB::table('time_tracking')->where('client_id', $client->id)->whereIn('analysis_run_id', $runIds)->delete();
-            foreach (['gsc_page_data', 'gsc_query_data', 'gsc_property_data'] as $table) {
+            foreach (['gsc_page_data', 'gsc_query_data', 'gsc_property_data', 'gsc_url_inspections'] as $table) {
                 $deleted['gsc_rows'] += DB::table($table)->where('client_id', $client->id)->delete();
             }
             $deleted['fetches'] = DB::table('gsc_fetch_runs')->where('client_id', $client->id)->delete();

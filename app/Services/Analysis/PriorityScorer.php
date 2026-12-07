@@ -8,11 +8,14 @@ namespace App\Services\Analysis;
  *   score = 100 * reliability * (0.35 * impact + 0.25 * magnitude + 0.15 * position + 0.25 * importance)
  *
  *  impact      volume at stake, log-scaled: min(1, log10(1+v)/log10(1+scale))
+ *              indexing_issue / markup_issue: the larger of the two periods' impressions (scale 5000)
  *              ranking_opportunity: current impressions (scale 5000) | page_decline: impressions lost (scale 5000)
  *              click_decline: clicks lost (scale 100) | low_ctr: current impressions (scale 5000) | growth: impressions gained (scale 5000)
- *  magnitude   ranking_opportunity: closeness to the top 10 within the ranking range | page_decline: pct impression drop/100
+ *  magnitude   indexing_issue / markup_issue: severity of the problem Google reports (0.6-1.0; hard errors such as 404, 5xx, robots.txt or noindex score 1.0)
+ *              ranking_opportunity: closeness to the top 10 within the ranking range | page_decline: pct impression drop/100
  *              click_decline: pct decline/100 | low_ctr: shortfall below the CTR threshold | growth: pct growth/100 (all capped at 1)
- *  position    ranking_opportunity: momentum (improving 1.0, steady/unknown 0.5, worsening 0.3)
+ *  position    indexing_issue: whether impressions are already falling (down >= 20% 1.0, down 0.7, flat or up 0.3) | markup_issue: closeness to the top of the results (position 1-30)
+ *              ranking_opportunity: momentum (improving 1.0, steady/unknown 0.5, worsening 0.3)
  *              page_decline: how far the average position fell (>=5 places 1.0, >=2 places 0.6, else 0.3)
  *              click_decline: how much the average position worsened (diagnostic only)
  *              low_ctr / growth: closer to the top of the target range = more actionable
@@ -28,7 +31,7 @@ class PriorityScorer
 {
     public const WEIGHTS = ['impact' => 0.35, 'magnitude' => 0.25, 'position' => 0.15, 'importance' => 0.25];
 
-    public const TYPE_ORDER = ['page_decline' => 0, 'ranking_opportunity' => 1, 'click_decline' => 2, 'low_ctr' => 3, 'growing_impressions' => 4];
+    public const TYPE_ORDER = ['indexing_issue' => 0, 'markup_issue' => 1, 'page_decline' => 2, 'ranking_opportunity' => 3, 'click_decline' => 4, 'low_ctr' => 5, 'growing_impressions' => 6];
 
     public function score(array $opp, array $rules, bool $incomplete = false): array
     {
@@ -37,6 +40,19 @@ class PriorityScorer
         $type = $opp['type'];
 
         switch ($type) {
+            case 'indexing_issue':
+                $value = max($cur['impressions'] ?? 0, $opp['previous_metrics']['impressions'] ?? 0);
+                $impact = $this->logScale($value, 5000);
+                $magnitude = min(1.0, max(0.0, (float) ($opp['evidence']['inspection']['severity'] ?? 0.5)));
+                $pct = $c['impressions_pct'] ?? null;
+                $position = $pct === null ? 0.5 : ($pct <= -20 ? 1.0 : ($pct < 0 ? 0.7 : 0.3));
+                break;
+            case 'markup_issue':
+                $value = max($cur['impressions'] ?? 0, $opp['previous_metrics']['impressions'] ?? 0);
+                $impact = $this->logScale($value, 5000);
+                $magnitude = min(1.0, max(0.0, (float) ($opp['evidence']['inspection']['severity'] ?? 0.5)));
+                $position = $this->rangeCloseness($cur['position'] ?? null, 1.0, 30.0);
+                break;
             case 'ranking_opportunity':
                 $value = $cur['impressions'] ?? 0;
                 $impact = $this->logScale($value, 5000);
